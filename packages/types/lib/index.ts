@@ -20,5 +20,6 @@ export * from './statistics/IPartialResult';
 export * from './ILink';
 export * from './ILinkQueue';
 export * from './Logger';
+export * from './ExpressionError';
 export * from './ExpressionEvaluator';
 export * from './ServiceExecutor';

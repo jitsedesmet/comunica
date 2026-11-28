@@ -18,8 +18,9 @@ import * as E from '../expressions';
 import { NonLexicalLiteral } from '../expressions';
 import * as C from '../util/Consts';
 import { TypeURL } from '../util/Consts';
+import type { ExpressionError } from '../util/Errors';
 import * as Err from '../util/Errors';
-import { IncompatibleLanguageOperation } from '../util/Errors';
+import { IncompatibleLanguageOperation, isExpressionError, rethrowUnlessExpressionError } from '../util/Errors';
 import type {
   ArgumentType,
 } from './OverloadTree';
@@ -480,6 +481,31 @@ addInvalidHandling = true,
 
 export function bool(val: boolean): E.BooleanLiteral {
   return new E.BooleanLiteral(val);
+}
+
+/**
+ * Negate a boolean literal, such as the result of a comparison, propagating an expression error instead.
+ * @param value A boolean literal, or an expression error.
+ * @return The negated boolean literal, or the expression error.
+ */
+export function negateBooleanLiteral(value: TermExpression | ExpressionError): E.BooleanLiteral | ExpressionError {
+  return isExpressionError(value) ? value : bool(!(<E.BooleanLiteral> value).typedValue);
+}
+
+/**
+ * Coerce a term to its effective boolean value, propagating an expression error instead.
+ * @param term A term, or an expression error.
+ * @return The effective boolean value, or the expression error, which includes the term having no such value.
+ */
+export function effectiveBooleanValue(term: TermExpression | ExpressionError): boolean | ExpressionError {
+  if (isExpressionError(term)) {
+    return term;
+  }
+  try {
+    return term.coerceEBV();
+  } catch (error: unknown) {
+    return rethrowUnlessExpressionError(error);
+  }
 }
 
 export function integer(num: number): E.IntegerLiteral {

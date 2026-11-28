@@ -3,7 +3,19 @@ import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entrie
 import type { FunctionArgumentsCache, ISuperTypeProvider } from '@comunica/types';
 import { getMockEEActionContext, getMockEEFactory, getMockExpression } from '@comunica/utils-jest';
 import type { Builder } from '../../../lib';
-import { NonLexicalLiteral, TypeURL, bool, declare, integer, nonLexicalComparisonHandler } from '../../../lib';
+import {
+  effectiveBooleanValue,
+  ExpressionError,
+  NamedNode,
+  negateBooleanLiteral,
+  NonLexicalLiteral,
+  TypeURL,
+  bool,
+  declare,
+  integer,
+  nonLexicalComparisonHandler,
+} from '../../../lib';
+import { EBVCoercionError } from '../../../lib/util/Errors';
 
 import fn = jest.fn;
 
@@ -99,6 +111,42 @@ describe('The function helper file', () => {
         const exprEval = await getExpressionEvaluator();
         expect(nonLexicalComparisonHandler(exprEval, integer(0), integer(1))).toBeUndefined();
       });
+    });
+  });
+
+  describe('negateBooleanLiteral', () => {
+    it('negates boolean literals', () => {
+      expect(negateBooleanLiteral(bool(true))).toEqual(bool(false));
+      expect(negateBooleanLiteral(bool(false))).toEqual(bool(true));
+    });
+
+    it('propagates expression errors', () => {
+      const error = new ExpressionError('apple');
+      expect(negateBooleanLiteral(error)).toBe(error);
+    });
+  });
+
+  describe('effectiveBooleanValue', () => {
+    it('coerces terms', () => {
+      expect(effectiveBooleanValue(bool(true))).toBe(true);
+      expect(effectiveBooleanValue(integer(0))).toBe(false);
+    });
+
+    it('returns an error for terms without effective boolean value', () => {
+      expect(effectiveBooleanValue(new NamedNode('ex:a'))).toBeInstanceOf(EBVCoercionError);
+    });
+
+    it('propagates expression errors', () => {
+      const error = new ExpressionError('apple');
+      expect(effectiveBooleanValue(error)).toBe(error);
+    });
+
+    it('rethrows other errors', () => {
+      const term = new NamedNode('ex:a');
+      jest.spyOn(term, 'coerceEBV').mockImplementation(() => {
+        throw new Error('pear');
+      });
+      expect(() => effectiveBooleanValue(term)).toThrow('pear');
     });
   });
 });

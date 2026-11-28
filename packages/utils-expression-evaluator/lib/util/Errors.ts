@@ -1,59 +1,57 @@
 import type { Expression } from '@comunica/types';
+import { ExpressionError } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
 import type * as E from '../expressions';
 import type * as C from './Consts';
 
+export { ExpressionError };
+
 /**
- * This class of error will be thrown when an expression errors.
- * Various reasons this could happen are:
- *   - invalid types for the given operator
- *   - unbound variables
- *   - invalid lexical forms
- *   - ...
- *
- * The distinction is made so that one can catch this specific type
- * and handle it accordingly to the SPARQL spec (relevant for e.g. FILTER, EXTEND),
- * while others (programming errors) can be re-thrown.
- *
- * @see isExpressionError
+ * Checks whether a given value is an {@link ExpressionError}.
+ * @param value A thrown error, or a value returned by an evaluation.
+ * @return If the value is an expression error.
  */
-export class ExpressionError extends Error {
-  #message: string | (() => string);
-
-  /**
-   * Expression errors are expected during evaluation, so they skip the costly stack trace capture.
-   * @param message The error message, or a function producing it, so it is only built when read.
-   * @param options The error options, such as its cause.
-   */
-  public constructor(message: string | (() => string) = '', options?: ErrorOptions) {
-    const stackTraceLimit = Error.stackTraceLimit;
-    // Reflect.set does not throw if Error is frozen, in which case the stack trace is still captured.
-    Reflect.set(Error, 'stackTraceLimit', 0);
-    super(undefined, options);
-    Reflect.set(Error, 'stackTraceLimit', stackTraceLimit);
-    this.#message = message;
-  }
-
-  public override get message(): string {
-    if (typeof this.#message === 'function') {
-      this.#message = this.#message();
-    }
-    return this.#message;
-  }
-
-  public override set message(message: string) {
-    this.#message = message;
-  }
+export function isExpressionError(value: unknown): value is ExpressionError {
+  return value instanceof ExpressionError;
 }
 
 /**
- * Checks whether a given error is an {@link ExpressionError}.
- * Also useful for mocking in tests for covering all branches.
- *
- * @see ExpressionError
+ * Return a caught error if it is an {@link ExpressionError}, so it can be handled as a value, and rethrow it otherwise.
+ * @param error A caught error.
+ * @return The error, if it is an expression error.
  */
-export function isExpressionError(error: Error): boolean {
-  return error instanceof ExpressionError;
+export function rethrowUnlessExpressionError(error: unknown): ExpressionError {
+  if (isExpressionError(error)) {
+    return error;
+  }
+  throw error;
+}
+
+/**
+ * Throw a value if it is an {@link ExpressionError}, for callers that cannot handle such errors as values.
+ * @param value A value that may be an expression error.
+ * @return The value, if it is no expression error.
+ */
+export function throwIfExpressionError<T>(value: T | ExpressionError): T {
+  if (isExpressionError(value)) {
+    throw value;
+  }
+  return value;
+}
+
+/**
+ * Get the given values if none of them is an {@link ExpressionError},
+ * as functions propagate the errors of their arguments.
+ * @param values The values, such as the evaluated arguments of a function.
+ * @return The values, or the first of them that is an expression error.
+ */
+export function valuesOrExpressionError<T>(values: (T | ExpressionError)[]): T[] | ExpressionError {
+  for (const value of values) {
+    if (isExpressionError(value)) {
+      return value;
+    }
+  }
+  return <T[]> values;
 }
 
 /**

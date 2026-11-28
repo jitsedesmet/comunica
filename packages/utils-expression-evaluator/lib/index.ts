@@ -6,6 +6,8 @@ export { prepareEvaluatorActionContext } from './util/Context';
 export {
   declare,
   bool,
+  negateBooleanLiteral,
+  effectiveBooleanValue,
   string,
   double,
   integer,
@@ -21,6 +23,9 @@ export {
 export {
   ExpressionError,
   isExpressionError,
+  rethrowUnlessExpressionError,
+  throwIfExpressionError,
+  valuesOrExpressionError,
   EmptyAggregateError,
   RDFEqualTypeError,
   IncompatibleLanguageOperation,
