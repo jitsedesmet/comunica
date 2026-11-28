@@ -1,7 +1,16 @@
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import type { MediatorQueryOperation } from '@comunica/bus-query-operation';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { ComunicaDataFactory, Expression, ExpressionError, IActionContext, TermExpression } from '@comunica/types';
+import type {
+  ComunicaDataFactory,
+  ExistenceExpression,
+  Expression,
+  ExpressionError,
+  IActionContext,
+  OperatorExpression,
+  TermExpression,
+  VariableExpression,
+} from '@comunica/types';
 import { ExpressionType } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import type { BindingsFactory } from '@comunica/utils-bindings-factory';
@@ -15,18 +24,6 @@ import { AlgebraTransformer } from './AlgebraTransformer';
  */
 export class InternalEvaluator {
   public readonly transformer: AlgebraTransformer;
-
-  private readonly subEvaluators: Record<
-    ExpressionType,
-    (expr: Expression, mapping: RDF.Bindings) => Promise<TermExpression | ExpressionError> | Eval.Term | ExpressionError
-  > =
-      {
-        [ExpressionType.Term]: (expr, _mapping) => this.term(<Eval.Term> expr),
-        [ExpressionType.Variable]: (expr, mapping) => this.variable(<Eval.Variable> expr, mapping),
-        [ExpressionType.Operator]: (expr, mapping) => this.evalFunction(<Eval.Operator> expr, mapping),
-        [ExpressionType.Existence]: (expr, mapping) => this.evalExistence(<Eval.Existence> expr, mapping),
-        [ExpressionType.Aggregate]: (_expr, _mapping) => this.evalAggregate(),
-      };
 
   public constructor(
     public readonly context: IActionContext,
@@ -48,8 +45,20 @@ export class InternalEvaluator {
    */
   public async evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings):
   Promise<TermExpression | ExpressionError> {
+    // Only asynchronous evaluations are awaited, as every await delays the result.
     try {
-      return await this.subEvaluators[expr.expressionType](expr, mapping);
+      switch (expr.expressionType) {
+        case ExpressionType.Term:
+          return expr;
+        case ExpressionType.Variable:
+          return this.variable(expr, mapping);
+        case ExpressionType.Operator:
+          return await this.evalFunction(expr, mapping);
+        case ExpressionType.Existence:
+          return await this.evalExistence(expr, mapping);
+        case ExpressionType.Aggregate:
+          return this.evalAggregate();
+      }
     } catch (error: unknown) {
       return Eval.rethrowUnlessExpressionError(error);
     }
@@ -60,16 +69,12 @@ export class InternalEvaluator {
       return expr;
     }
     if (expr.expressionType === ExpressionType.Variable) {
-      return this.variable(<Eval.Variable> expr, mapping);
+      return this.variable(expr, mapping);
     }
     return undefined;
   }
 
-  private term(expr: Eval.Term): Eval.Term {
-    return expr;
-  }
-
-  private variable(expr: Eval.Variable, mapping: RDF.Bindings): Eval.Term | ExpressionError {
+  private variable(expr: VariableExpression, mapping: RDF.Bindings): Eval.Term | ExpressionError {
     const term = mapping.get(expr.name.slice(1));
     if (!term) {
       return new Eval.UnboundVariableError(expr.name, mapping);
@@ -77,7 +82,7 @@ export class InternalEvaluator {
     return this.transformer.transformRDFTermUnsafe(term);
   }
 
-  private evalFunction(expr: Eval.Operator, mapping: RDF.Bindings): Promise<TermExpression | ExpressionError> {
+  private evalFunction(expr: OperatorExpression, mapping: RDF.Bindings): Promise<TermExpression | ExpressionError> {
     return expr.apply({
       args: expr.args,
       mapping,
@@ -85,7 +90,7 @@ export class InternalEvaluator {
     });
   }
 
-  private async evalExistence(expr: Eval.Existence, mapping: RDF.Bindings): Promise<Eval.Term> {
+  private async evalExistence(expr: ExistenceExpression, mapping: RDF.Bindings): Promise<Eval.Term> {
     // A resolver takes over the whole expression, including its `not` flag, so nothing is materialized here.
     const existenceResolver = this.context.get(KeysExpressionEvaluator.existenceResolver);
     if (existenceResolver) {
