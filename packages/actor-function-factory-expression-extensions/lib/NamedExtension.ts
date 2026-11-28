@@ -6,7 +6,6 @@ import {
   isExpressionError,
   mapUnlessExpressionError,
   TermTransformer,
-  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 interface NamedExtensionArgs {
@@ -21,7 +20,7 @@ export class NamedExtension extends ExpressionFunctionBase {
       operator,
       apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const evaluation = ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
-        const evaluatedArgs = evaluation instanceof Promise ? valuesOrExpressionError(await evaluation) : evaluation;
+        const evaluatedArgs = evaluation instanceof Promise ? await evaluation : evaluation;
         if (isExpressionError(evaluatedArgs)) {
           return evaluatedArgs;
         }

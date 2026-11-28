@@ -1,5 +1,4 @@
 import { TermFunctionBase } from '@comunica/bus-function-factory';
-import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
 import type { ExpressionError, IInternalEvaluator, TermExpression } from '@comunica/types';
 import type { Literal } from '@comunica/utils-expression-evaluator';
 import {
@@ -31,10 +30,8 @@ export class ExpressionFunctionConcat extends TermFunctionBase {
    * @return The concatenated string literal, or the first error of an argument that is no string literal.
    */
   public override applyOnTerms(args: TermExpression[], exprEval: IInternalEvaluator): TermExpression | ExpressionError {
-    const superTypeProvider = exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider);
-    const functionArgumentsCache = exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache);
-    const lits = valuesOrExpressionError(args.map(arg => <Literal<string> | ExpressionError>
-      this.applyOverload([ arg ], exprEval, superTypeProvider, functionArgumentsCache)));
+    const lits = valuesOrExpressionError(args.map(arg =>
+      <Literal<string> | ExpressionError> super.applyOnTerms([ arg ], exprEval)));
     if (isExpressionError(lits)) {
       return lits;
     }
