@@ -1,9 +1,11 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
-import type { ComunicaDataFactory, IEvalContext, TermExpression } from '@comunica/types';
+import type { ComunicaDataFactory, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
   bool,
+  isExpressionError,
   SparqlOperator,
+  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 /**
@@ -15,10 +17,15 @@ export class ExpressionFunctionSameTerm extends ExpressionFunctionBase {
     super({
       arity: 2,
       operator: SparqlOperator.SAME_TERM,
-      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression> => {
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const dataFactory: ComunicaDataFactory = exprEval.context.getSafe(KeysInitQuery.dataFactory);
-        const [ leftExpr, rightExpr ] = args.map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping));
-        const [ left, right ] = await Promise.all([ leftExpr, rightExpr ]);
+        const terms = valuesOrExpressionError(
+          await Promise.all(args.map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping))),
+        );
+        if (isExpressionError(terms)) {
+          return terms;
+        }
+        const [ left, right ] = terms;
         return bool(left.toRDF(dataFactory).equals(right.toRDF(dataFactory)));
       },
     });

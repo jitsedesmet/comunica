@@ -1,8 +1,15 @@
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import type { MediatorQueryOperation } from '@comunica/bus-query-operation';
 import { KeysInitQuery } from '@comunica/context-entries';
-import type { Expression, IActionContext, IExpressionEvaluator, TermExpression } from '@comunica/types';
+import type {
+  Expression,
+  ExpressionError,
+  IActionContext,
+  IExpressionEvaluator,
+  TermExpression,
+} from '@comunica/types';
 import type { BindingsFactory } from '@comunica/utils-bindings-factory';
+import { effectiveBooleanValue, isExpressionError } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 import { InternalEvaluator } from './InternalEvaluator';
 
@@ -19,21 +26,21 @@ export class ExpressionEvaluator implements IExpressionEvaluator {
       new InternalEvaluator(context, mediatorFunctionFactory, mediatorQueryOperation, bindingsFactory);
   }
 
-  public async evaluate(mapping: RDF.Bindings): Promise<RDF.Term> {
+  public async evaluate(mapping: RDF.Bindings): Promise<RDF.Term | ExpressionError> {
     const result = await this.internalEvaluator.evaluatorExpressionEvaluation(this.expr, mapping);
-    return result.toRDF(this.context.getSafe(KeysInitQuery.dataFactory));
+    return isExpressionError(result) ? result : result.toRDF(this.context.getSafe(KeysInitQuery.dataFactory));
   }
 
-  public async evaluateAsEBV(mapping: RDF.Bindings): Promise<boolean> {
-    const result = await this.internalEvaluator.evaluatorExpressionEvaluation(this.expr, mapping);
-    return result.coerceEBV();
+  public async evaluateAsEBV(mapping: RDF.Bindings): Promise<boolean | ExpressionError> {
+    return effectiveBooleanValue(await this.internalEvaluator.evaluatorExpressionEvaluation(this.expr, mapping));
   }
 
-  public evaluateAsEvaluatorExpression(mapping: RDF.Bindings): Promise<TermExpression> {
+  public evaluateAsEvaluatorExpression(mapping: RDF.Bindings): Promise<TermExpression | ExpressionError> {
     return this.evaluatorExpressionEvaluation(this.expr, mapping);
   }
 
-  public evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings): Promise<TermExpression> {
+  public evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings):
+  Promise<TermExpression | ExpressionError> {
     return this.internalEvaluator.evaluatorExpressionEvaluation(expr, mapping);
   }
 }

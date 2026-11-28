@@ -64,7 +64,7 @@ describe('evaluators', () => {
         algExpr: getMockExpression('1 + "1"^^<http://example.com>'),
         context: actionContext,
       }, undefined);
-      await expect(evaluator.evaluate(BF.bindings())).rejects.toThrow(Err.InvalidArgumentTypes);
+      await expect(evaluator.evaluate(BF.bindings())).resolves.toBeInstanceOf(Err.InvalidArgumentTypes);
     });
   });
 

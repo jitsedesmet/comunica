@@ -308,9 +308,7 @@ IActorRdfJoinSelectivityOutput
 
       it('should treat expression errors as false and log them', async() => {
         const logWarnSpy = jest.spyOn(<any> actor, 'logWarn');
-        evaluateAsEBV.mockImplementation(async() => {
-          throw new ExpressionError('expression error');
-        });
+        evaluateAsEBV.mockResolvedValue(new ExpressionError('expression error'));
         const result = await actor.run(makeAction({ left, right }), undefined!);
 
         await expect(result.bindingsStream).toEqualBindingsStream(left);

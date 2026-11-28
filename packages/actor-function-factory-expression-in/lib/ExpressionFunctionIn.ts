@@ -1,12 +1,13 @@
 import type { ITermFunction } from '@comunica/bus-function-factory';
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
-import type { Expression, IEvalContext, TermExpression } from '@comunica/types';
+import type { Expression, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import type {
   BooleanLiteral,
 } from '@comunica/utils-expression-evaluator';
 import {
   bool,
   InError,
+  isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -19,40 +20,30 @@ export class ExpressionFunctionIn extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.IN,
-      apply: async(context: IEvalContext): Promise<TermExpression> => {
-        const { args, mapping, exprEval } = context;
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const [ leftExpr, ...remaining ] = args;
         const left = await exprEval.evaluatorExpressionEvaluation(leftExpr, mapping);
-        return await this.inRecursive(left, { ...context, args: remaining }, []);
+        if (isExpressionError(left)) {
+          return left;
+        }
+        const results: (ExpressionError | false)[] = [];
+        for (const expression of remaining) {
+          const next = await exprEval.evaluatorExpressionEvaluation(expression, mapping);
+          const equal = isExpressionError(next) ? next : this.equalityFunction.applyOnTerms([ left, next ], exprEval);
+          if (isExpressionError(equal)) {
+            results.push(equal);
+          } else if ((<BooleanLiteral> equal).typedValue) {
+            return bool(true);
+          } else {
+            results.push(false);
+          }
+        }
+        return results.every(result => !result) ? bool(false) : new InError(results);
       },
     });
   }
 
   public override checkArity(args: Expression[]): boolean {
     return args.length > 0;
-  }
-
-  private async inRecursive(
-    needle: TermExpression,
-    context: IEvalContext,
-    results: (Error | false)[],
-  ): Promise<TermExpression> {
-    const { args, mapping, exprEval } = context;
-    if (args.length === 0) {
-      const noErrors = results.every(val => !val);
-      return noErrors ? bool(false) : Promise.reject(new InError(results));
-    }
-
-    try {
-      // We know this will not be undefined because we check args.length === 0
-      const nextExpression = args.shift()!;
-      const next = await exprEval.evaluatorExpressionEvaluation(nextExpression, mapping);
-      if ((<BooleanLiteral> this.equalityFunction.applyOnTerms([ needle, next ], exprEval)).typedValue) {
-        return bool(true);
-      }
-      return this.inRecursive(needle, context, [ ...results, false ]);
-    } catch (error: unknown) {
-      return this.inRecursive(needle, context, [ ...results, <Error> error ]);
-    }
   }
 }

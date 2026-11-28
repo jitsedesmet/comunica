@@ -29,5 +29,8 @@ describe('evaluation of \'sameTerm\'', () => {
       "a"@en "a"@en = true
       "a"@en "a"@en-US = false
       `,
+    errorTable: `
+      ?a 1 = 'Unbound variable'
+      `,
   });
 });

@@ -105,15 +105,12 @@ export class ActorRdfJoinOptionalNestedLoop extends ActorRdfJoin {
     bindings: Bindings,
     context: IActionContext,
   ): Promise<boolean> {
-    try {
-      return await evaluator.evaluateAsEBV(bindings);
-    } catch (error: unknown) {
-      if (isExpressionError(<Error> error)) {
-        this.logWarn(context, 'Error occurred while evaluating a join expression.', () => ({ error }));
-        return false;
-      }
-      throw error;
+    const result = await evaluator.evaluateAsEBV(bindings);
+    if (isExpressionError(result)) {
+      this.logWarn(context, 'Error occurred while evaluating a join expression.', () => ({ error: result }));
+      return false;
     }
+    return result;
   }
 
   protected async getJoinCoefficients(

@@ -1,12 +1,12 @@
 import type { ITermFunction } from '@comunica/bus-function-factory';
 import { TermFunctionBase } from '@comunica/bus-function-factory';
 import type {
-  BooleanLiteral,
   NumericLiteral,
 } from '@comunica/utils-expression-evaluator';
 import {
   bool,
   declare,
+  negateBooleanLiteral,
   nonLexicalComparisonHandler,
   SparqlOperator,
   TypeAlias,
@@ -40,7 +40,7 @@ export class TermFunctionLesserThanEqual extends TermFunctionBase {
         )
         .set([ 'term', 'term' ], exprEval => ([ left, right ]) =>
           // X <= Y -> !(X > Y) -> !(Y < X)
-          bool(!(<BooleanLiteral> this.lessThanFunction.applyOnTerms([ right, left ], exprEval)).typedValue), false)
+          negateBooleanLiteral(this.lessThanFunction.applyOnTerms([ right, left ], exprEval)), false)
         .collect(),
     });
   }

@@ -1,6 +1,6 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { IEvalContext, TermExpression } from '@comunica/types';
+import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import type {
   Literal,
   OverloadTree,
@@ -9,9 +9,11 @@ import {
   declare,
   dirLangString,
   InvalidArgumentTypes,
+  isExpressionError,
   langString,
   SparqlOperator,
   string,
+  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 /**
@@ -22,22 +24,30 @@ export class ExpressionFunctionConcat extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.CONCAT,
-      apply: async(context: IEvalContext): Promise<TermExpression> => {
+      apply: async(context: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const { args, mapping, exprEval } = context;
-        const pLits: Promise<Literal<string>>[] = args
-          .map(async expr => exprEval.evaluatorExpressionEvaluation(expr, mapping))
-          .map(async(pTerm) => {
-            const operation = ExpressionFunctionConcat.concatTree.search(
-              [ await pTerm ],
-              exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
-              exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
-            );
-            if (!operation) {
-              throw new InvalidArgumentTypes(args, SparqlOperator.CONCAT);
-            }
-            return <Literal<string>> operation(exprEval)([ await pTerm ]);
-          });
-        const lits = await Promise.all(pLits);
+        const terms = valuesOrExpressionError(
+          await Promise.all(args.map(expr => exprEval.evaluatorExpressionEvaluation(expr, mapping))),
+        );
+        if (isExpressionError(terms)) {
+          return terms;
+        }
+        const lits: Literal<string>[] = [];
+        for (const term of terms) {
+          const operation = ExpressionFunctionConcat.concatTree.search(
+            [ term ],
+            exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
+            exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
+          );
+          if (!operation) {
+            return new InvalidArgumentTypes(args, SparqlOperator.CONCAT);
+          }
+          const lit = operation(exprEval)([ term ]);
+          if (isExpressionError(lit)) {
+            return lit;
+          }
+          lits.push(<Literal<string>> lit);
+        }
         const strings = lits.map(lit => lit.typedValue);
         const joined = strings.join('');
         const lang = ExpressionFunctionConcat.langAllEqual(lits) ? lits[0].language : undefined;

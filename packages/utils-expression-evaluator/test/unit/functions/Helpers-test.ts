@@ -6,6 +6,7 @@ import type { Builder } from '../../../lib';
 import {
   effectiveBooleanValue,
   ExpressionError,
+  InvalidLexicalForm,
   NamedNode,
   negateBooleanLiteral,
   NonLexicalLiteral,
@@ -63,6 +64,16 @@ describe('The function helper file', () => {
         expressionEvaluator,
       )(args);
       expect(func).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns an error for non-lexical arguments', () => {
+      const func = fn();
+      const args = [ new NonLexicalLiteral(undefined, TypeURL.XSD_BOOLEAN, superTypeProvider, 'apple') ];
+      expect(builder.onBoolean1(() => func).collect()
+        .search(args, superTypeProvider, functionArgumentsCache)!(
+        expressionEvaluator,
+      )(args)).toBeInstanceOf(InvalidLexicalForm);
+      expect(func).not.toHaveBeenCalled();
     });
 
     it('defines a function onTerm3', () => {

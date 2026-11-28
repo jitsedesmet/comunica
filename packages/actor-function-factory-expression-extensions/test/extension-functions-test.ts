@@ -69,6 +69,9 @@ describe('extension functions:', () => {
           NaN  3f  = false
           3f   NaN = false
           `,
+        errorTable: `
+          ?a 3i = 'Unbound variable'
+          `,
       });
     });
 

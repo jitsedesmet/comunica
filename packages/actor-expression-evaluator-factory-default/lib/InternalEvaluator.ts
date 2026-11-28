@@ -1,7 +1,7 @@
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import type { MediatorQueryOperation } from '@comunica/bus-query-operation';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { ComunicaDataFactory, Expression, IActionContext, TermExpression } from '@comunica/types';
+import type { ComunicaDataFactory, Expression, ExpressionError, IActionContext, TermExpression } from '@comunica/types';
 import { ExpressionType } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import type { BindingsFactory } from '@comunica/utils-bindings-factory';
@@ -16,8 +16,10 @@ import { AlgebraTransformer } from './AlgebraTransformer';
 export class InternalEvaluator {
   public readonly transformer: AlgebraTransformer;
 
-  private readonly subEvaluators:
-  Record<ExpressionType, (expr: Expression, mapping: RDF.Bindings) => Promise<Eval.Term> | Eval.Term> =
+  private readonly subEvaluators: Record<
+    ExpressionType,
+    (expr: Expression, mapping: RDF.Bindings) => Promise<TermExpression | ExpressionError> | Eval.Term | ExpressionError
+  > =
       {
         [ExpressionType.Term]: (expr, _mapping) => this.term(<Eval.Term> expr),
         [ExpressionType.Variable]: (expr, mapping) => this.variable(<Eval.Variable> expr, mapping),
@@ -38,11 +40,22 @@ export class InternalEvaluator {
     );
   }
 
-  public async evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings): Promise<TermExpression> {
-    return this.subEvaluators[expr.expressionType](expr, mapping);
+  /**
+   * Evaluate the given expression, returning instead of throwing the expression errors that functions throw.
+   * @param expr The expression to evaluate.
+   * @param mapping The bindings to evaluate against.
+   * @return The evaluated term, or the error of the expression.
+   */
+  public async evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings):
+  Promise<TermExpression | ExpressionError> {
+    try {
+      return await this.subEvaluators[expr.expressionType](expr, mapping);
+    } catch (error: unknown) {
+      return Eval.rethrowUnlessExpressionError(error);
+    }
   }
 
-  public evaluateDirectly(expr: Expression, mapping: RDF.Bindings): TermExpression | undefined {
+  public evaluateDirectly(expr: Expression, mapping: RDF.Bindings): TermExpression | ExpressionError | undefined {
     if (expr.expressionType === ExpressionType.Term) {
       return expr;
     }
@@ -56,16 +69,15 @@ export class InternalEvaluator {
     return expr;
   }
 
-  private variable(expr: Eval.Variable, mapping: RDF.Bindings): Eval.Term {
+  private variable(expr: Eval.Variable, mapping: RDF.Bindings): Eval.Term | ExpressionError {
     const term = mapping.get(expr.name.slice(1));
     if (!term) {
-      throw new Eval.UnboundVariableError(expr.name, mapping);
+      return new Eval.UnboundVariableError(expr.name, mapping);
     }
     return this.transformer.transformRDFTermUnsafe(term);
   }
 
-  private async evalFunction(expr: Eval.Operator, mapping: RDF.Bindings):
-  Promise<Eval.Term> {
+  private evalFunction(expr: Eval.Operator, mapping: RDF.Bindings): Promise<TermExpression | ExpressionError> {
     return expr.apply({
       args: expr.args,
       mapping,

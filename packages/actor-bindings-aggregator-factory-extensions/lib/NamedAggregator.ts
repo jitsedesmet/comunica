@@ -1,6 +1,6 @@
 import type { IBindingsAggregator, IExpressionEvaluator, IExtensionAggregator } from '@comunica/types';
 import { bindingsToString } from '@comunica/utils-bindings-factory';
-import { UnboundVariableError } from '@comunica/utils-expression-evaluator';
+import { isExpressionError, UnboundVariableError, valuesOrExpressionError } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 
@@ -28,8 +28,15 @@ export class NamedAggregator implements IBindingsAggregator {
       return;
     }
     try {
-      const args = await Promise.all(this.evaluators.map(evaluator => evaluator.evaluate(bindings)));
-      if (this.errorOccurred) {
+      const args = valuesOrExpressionError(
+        await Promise.all(this.evaluators.map(evaluator => evaluator.evaluate(bindings))),
+      );
+      // Like built-in aggregates, solutions that have no value for a variable of the arguments are skipped.
+      if (this.errorOccurred || args instanceof UnboundVariableError) {
+        return;
+      }
+      if (isExpressionError(args)) {
+        this.markErrorOccurred(args, bindings);
         return;
       }
       if (this.distinct) {
@@ -41,15 +48,21 @@ export class NamedAggregator implements IBindingsAggregator {
       }
       await this.aggregator.put(args);
     } catch (error: unknown) {
-      // Like built-in aggregates, solutions that have no value for a variable of the arguments are skipped.
-      if (!(error instanceof UnboundVariableError)) {
-        this.errorOccurred = true;
-        this.logWarn(
-          `Error occurred while aggregating with extension aggregate ${this.name}.`,
-          () => ({ error, bindings: bindingsToString(bindings) }),
-        );
-      }
+      this.markErrorOccurred(error, bindings);
     }
+  }
+
+  /**
+   * Leave the result unbound because of an error, and report it as a warning.
+   * @param error The error that occurred while aggregating.
+   * @param bindings The bindings that were being aggregated.
+   */
+  private markErrorOccurred(error: unknown, bindings: RDF.Bindings): void {
+    this.errorOccurred = true;
+    this.logWarn(
+      `Error occurred while aggregating with extension aggregate ${this.name}.`,
+      () => ({ error, bindings: bindingsToString(bindings) }),
+    );
   }
 
   public async result(): Promise<RDF.Term | undefined> {

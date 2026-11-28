@@ -30,6 +30,7 @@ describe('evaluations of \'IN\'', () => {
     `,
     errorTable: `
       1 (?a) = 'Some argument to IN errorred and none where equal.'
+      ?a (1) = 'Unbound variable'
     `,
   });
 

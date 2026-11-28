@@ -4,6 +4,7 @@ import { ActionContext } from '@comunica/core';
 import type { IActionContext } from '@comunica/types';
 import type { Algebra } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
+import { throwIfExpressionError } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 import { toAlgebra } from '@traqula/algebra-sparql-1-2';
 import { Parser as SparqlParser } from '@traqula/parser-sparql-1-2';
@@ -71,6 +72,15 @@ function parse(query: string, toAlgebraParse?: (query: string) => Algebra.Operat
   return (<Algebra.Filter> sparqlQuery.input).expression;
 }
 
+/**
+ * Evaluate an expression, rejecting with the expression error it returns, so tests can expect errors to be thrown.
+ * @param expr The SPARQL expression.
+ * @param bindings The bindings to evaluate against.
+ * @param actionContext The context of the evaluator.
+ * @param exprEvalFactory The factory of the evaluator.
+ * @param toAlgebraParse The parser of the query that contains the expression.
+ * @return The evaluated term.
+ */
 async function evaluateAsync(
   expr: string,
   bindings: RDF.Bindings,
@@ -81,5 +91,5 @@ async function evaluateAsync(
   const evaluator = await (exprEvalFactory ?? getMockEEFactory())
     // eslint-disable-next-line unicorn/no-useless-undefined
     .run({ algExpr: parse(expr, toAlgebraParse), context: actionContext }, undefined);
-  return evaluator.evaluate(bindings);
+  return throwIfExpressionError(await evaluator.evaluate(bindings));
 }

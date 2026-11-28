@@ -3,7 +3,7 @@ import { TermFunctionAddition } from '@comunica/actor-function-factory-term-addi
 import { TermFunctionSubStr } from '@comunica/actor-function-factory-term-sub-str';
 import type { TermFunctionBase } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { FunctionArgumentsCache, ISuperTypeProvider } from '@comunica/types';
+import type { FunctionArgumentsCache, ISuperTypeProvider, TermExpression } from '@comunica/types';
 import { getMockEEActionContext, getMockEEFactory, getMockExpression } from '@comunica/utils-jest';
 import { TypeURL, OverloadTree } from '../../../lib';
 import type { KnownLiteralTypes } from '../../../lib';
@@ -40,7 +40,7 @@ describe('OverloadTree', () => {
   ): void {
     tree.addOverload([ promoteTo ], () => ([ arg ]) => arg);
     const arg = new Literal<T>(value, promoteFrom);
-    const res = isLiteralTermExpression(tree
+    const res = isLiteralTermExpression(<TermExpression> tree
       .search([ arg ], superTypeProvider, functionArgumentsCache)!(
       expressionEvaluator,
     )([ arg ]));
@@ -57,7 +57,7 @@ describe('OverloadTree', () => {
   ): void {
     tree.addOverload([ expectedType ], () => ([ arg ]) => arg);
     const arg = new Literal<T>(value, argumentType);
-    const res = isLiteralTermExpression(tree
+    const res = isLiteralTermExpression(<TermExpression> tree
       .search([ arg ], superTypeProvider, functionArgumentsCache)!(
       expressionEvaluator,
     )([ arg ]));
@@ -98,7 +98,7 @@ describe('OverloadTree', () => {
     emptyTree.addOverload([ TypeURL.XSD_DOUBLE ], () => ([ arg ]) => arg);
 
     const arg = new Literal<number>(0, TypeURL.XSD_SHORT);
-    const res = isLiteralTermExpression(emptyTree
+    const res = isLiteralTermExpression(<TermExpression> emptyTree
       .search([ arg ], superTypeProvider, functionArgumentsCache)!(
       expressionEvaluator,
     )([ arg ]));
@@ -112,7 +112,7 @@ describe('OverloadTree', () => {
     const dataType = 'www.example.com#weird-string';
     const litValue = 'weird';
     const arg = new Literal<string>(litValue, dataType);
-    const res = isLiteralTermExpression(emptyTree
+    const res = isLiteralTermExpression(<TermExpression> emptyTree
       .search([ arg ], superTypeProvider, functionArgumentsCache)!(
       expressionEvaluator,
     )([ arg ]));
@@ -126,7 +126,7 @@ describe('OverloadTree', () => {
     const two = new IntegerLiteral(2);
     const additionFunction = <TermFunctionBase> new TermFunctionAddition();
     expect(functionArgumentsCache['+']).toBeUndefined();
-    const res = additionFunction.applyOnTerms([ one, two ], expressionEvaluator);
+    const res = <TermExpression> additionFunction.applyOnTerms([ one, two ], expressionEvaluator);
     expect(res.str()).toBe('3');
     // One time lookup + one time add
     expect(functionArgumentsCache['+']).toBeDefined();
@@ -146,7 +146,7 @@ describe('OverloadTree', () => {
     const two = new IntegerLiteral(2);
     const subtractFunction = new TermFunctionSubStr();
     expect(functionArgumentsCache.substr).toBeUndefined();
-    expect(subtractFunction.applyOnTerms([ apple, one, two ], expressionEvaluator).str()).toBe('ap');
+    expect((<TermExpression> subtractFunction.applyOnTerms([ apple, one, two ], expressionEvaluator)).str()).toBe('ap');
 
     expect(functionArgumentsCache.substr).toBeDefined();
     const interestCache = functionArgumentsCache.substr
@@ -154,7 +154,8 @@ describe('OverloadTree', () => {
     expect(interestCache.func).toBeUndefined();
     expect(interestCache.cache![TypeURL.XSD_INTEGER]).toBeDefined();
 
-    expect(subtractFunction.applyOnTerms([ apple, one ], expressionEvaluator).str()).toBe(String('apple'));
+    expect((<TermExpression> subtractFunction.applyOnTerms([ apple, one ], expressionEvaluator)).str())
+      .toBe(String('apple'));
     const interestCacheNew = functionArgumentsCache.substr
       .cache![TypeURL.XSD_STRING].cache![TypeURL.XSD_INTEGER];
     expect(interestCacheNew).toBeDefined();

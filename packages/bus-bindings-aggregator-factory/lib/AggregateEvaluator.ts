@@ -65,7 +65,14 @@ export abstract class AggregateEvaluator {
     }
     try {
       const term = await this.evaluator.evaluate(bindings);
-      if (!term || this.errorOccurred) {
+      // Per SPARQL spec, aggregate functions ignore unbound variables.
+      // An UnboundVariableError simply means this binding has no value for the aggregate variable,
+      // so we skip it rather than treating it as an error (which would cause the entire aggregate to fail).
+      if (term instanceof Eval.UnboundVariableError || this.errorOccurred) {
+        return;
+      }
+      if (Eval.isExpressionError(term)) {
+        this.safeThrow(term);
         return;
       }
 
@@ -77,12 +84,6 @@ export abstract class AggregateEvaluator {
         }
       }
     } catch (error: unknown) {
-      // Per SPARQL spec, aggregate functions ignore unbound variables.
-      // An UnboundVariableError simply means this binding has no value for the aggregate variable,
-      // so we skip it rather than treating it as an error (which would cause the entire aggregate to fail).
-      if (error instanceof Eval.UnboundVariableError) {
-        return;
-      }
       this.safeThrow(error);
     }
   }

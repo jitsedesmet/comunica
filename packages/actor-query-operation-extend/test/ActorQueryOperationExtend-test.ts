@@ -8,7 +8,6 @@ import { Actor, Bus } from '@comunica/core';
 import type { IActionContext, IQueryOperationResultBindings } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
-import * as sparqlee from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   getMockEEActionContext,
@@ -42,6 +41,9 @@ describe('ActorQueryOperationExtend', () => {
     '+',
     [ AF.createTermExpression(DF.variable('a')), AF.createTermExpression(DF.variable('a')) ],
   );
+
+  // Aggregates can only be evaluated by aggregators
+  const hardFaultyExpression = AF.createAggregateExpression('count', AF.createWildcardExpression(), false);
 
   const input = [
     BF.bindings([[ DF.variable('a'), DF.literal('1') ]]),
@@ -179,11 +181,7 @@ describe('ActorQueryOperationExtend', () => {
       const warn = jest.fn();
       jest.spyOn(Actor, 'getContextLogger').mockImplementation(() => (<any>{ warn, isLevelEnabled: () => true }));
 
-      Object.defineProperty(sparqlee, 'isExpressionError', { writable: true });
-      // eslint-disable-next-line jest/prefer-spy-on
-      (<any> sparqlee).isExpressionError = jest.fn(() => false);
-
-      const op: any = { operation: example(faultyExpression), context };
+      const op: any = { operation: example(hardFaultyExpression), context };
       const output: IQueryOperationResultBindings = <any> await actor.run(op, undefined);
       await new Promise<void>((resolve, reject) => {
         output.bindingsStream.on('error', () => resolve());

@@ -1,5 +1,6 @@
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext } from '@comunica/core';
+import { ExpressionError, InvalidArgumentTypes } from '@comunica/utils-expression-evaluator';
 import { TermFunctionBase } from '../lib/implementation/Core';
 
 describe('TermFunctionBase', () => {
@@ -63,7 +64,28 @@ describe('TermFunctionBase', () => {
         .resolves.toEqual({ result: [ term2, term2 ]});
     });
 
-    it('should reject if a variable is unbound', async() => {
+    it('should return the error of an argument that is evaluated directly', async() => {
+      const error = new ExpressionError('unbound');
+      const exprEval: any = {
+        context,
+        evaluateDirectly: jest.fn(arg => arg === term2 ? error : arg),
+      };
+      await expect(func.apply({ args: [ term1, term2 ], exprEval, mapping: <any> {}})).resolves.toBe(error);
+      expect(concreteFunction).not.toHaveBeenCalled();
+    });
+
+    it('should return the error of the first erroring argument that is evaluated asynchronously', async() => {
+      const error = new ExpressionError('first');
+      const exprEval: any = {
+        context,
+        evaluateDirectly: jest.fn(() => undefined),
+        evaluatorExpressionEvaluation: jest.fn(async arg => arg === term1 ? term1 : error),
+      };
+      await expect(func.apply({ args: [ term1, operator, term2 ], exprEval, mapping: <any> {}})).resolves.toBe(error);
+      expect(concreteFunction).not.toHaveBeenCalled();
+    });
+
+    it('should reject on other errors of arguments', async() => {
       const exprEval: any = {
         context,
         evaluateDirectly: jest.fn(() => {
@@ -79,6 +101,26 @@ describe('TermFunctionBase', () => {
       const exprEval: any = { context };
       expect(func.applyOnTerms([ term1 ], exprEval)).toEqual({ result: [ term1 ]});
       expect((<any> func).overloads.search).toHaveBeenCalledWith([ term1 ], 'SUPER', 'CACHE');
+    });
+
+    it('should return an error if no overload accepts the arguments', () => {
+      (<any> func).overloads.search.mockReturnValue(undefined);
+      expect(func.applyOnTerms([ term1 ], <any> { context })).toBeInstanceOf(InvalidArgumentTypes);
+    });
+
+    it('should return expression errors that the overload throws', () => {
+      const error = new ExpressionError('apple');
+      concreteFunction.mockReturnValue(() => {
+        throw error;
+      });
+      expect(func.applyOnTerms([ term1 ], <any> { context })).toBe(error);
+    });
+
+    it('should throw other errors that the overload throws', () => {
+      concreteFunction.mockReturnValue(() => {
+        throw new Error('pear');
+      });
+      expect(() => func.applyOnTerms([ term1 ], <any> { context })).toThrow('pear');
     });
   });
 });

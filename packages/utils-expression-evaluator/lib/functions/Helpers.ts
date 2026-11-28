@@ -51,20 +51,15 @@ export class Builder {
   }
 
   /**
-   * If any of the arguments are non-lexical literals, an error is thrown.
-   *
-   * @param {ImplementationFunction} func - The function that is wrapped.
-   *
-   * @returns {ImplementationFunction} The function that is wrapped if no error is thrown.
-   * @throws {Err.InvalidLexicalForm}
+   * Wrap a function so it returns an error if any of its arguments is a non-lexical literal.
+   * @param func The function that is wrapped.
+   * @return The wrapped function.
    */
   private static wrapInvalidLexicalProtected(func: ImplementationFunction): ImplementationFunction {
     return (expressionEvaluator: IInternalEvaluator) => (args: TermExpression[]) => {
-      for (const [ index, arg ] of args.entries()) {
+      for (const arg of args) {
         if (arg instanceof NonLexicalLiteral) {
-          throw new Err.InvalidLexicalForm(
-            args[index].toRDF(expressionEvaluator.context.getSafe(KeysInitQuery.dataFactory)),
-          );
+          return new Err.InvalidLexicalForm(arg.toRDF(expressionEvaluator.context.getSafe(KeysInitQuery.dataFactory)));
         }
       }
       return func(expressionEvaluator)(args);

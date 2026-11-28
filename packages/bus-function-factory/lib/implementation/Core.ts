@@ -1,10 +1,14 @@
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { Expression, IEvalContext, IInternalEvaluator, TermExpression } from '@comunica/types';
+import type { Expression, ExpressionError, IEvalContext, IInternalEvaluator, TermExpression } from '@comunica/types';
 import type {
   GeneralOperator,
   OverloadTree,
 } from '@comunica/utils-expression-evaluator';
-import { InvalidArgumentTypes,
+import {
+  InvalidArgumentTypes,
+  isExpressionError,
+  rethrowUnlessExpressionError,
+  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 import type { IExpressionFunction, ITermFunction } from '../ActorFunctionFactory';
 
@@ -15,13 +19,13 @@ import type { IExpressionFunction, ITermFunction } from '../ActorFunctionFactory
 interface BaseFunctionDefinitionArgs {
   arity: number | number[];
   operator: GeneralOperator;
-  apply: (evalContext: IEvalContext) => Promise<TermExpression>;
+  apply: (evalContext: IEvalContext) => Promise<TermExpression | ExpressionError>;
 }
 
 export class ExpressionFunctionBase implements IExpressionFunction {
   protected readonly arity: number | number[];
   public readonly operator: GeneralOperator;
-  public readonly apply: (evalContext: IEvalContext) => Promise<TermExpression>;
+  public readonly apply: (evalContext: IEvalContext) => Promise<TermExpression | ExpressionError>;
 
   public constructor({ arity, operator, apply }: BaseFunctionDefinitionArgs) {
     this.arity = arity;
@@ -74,11 +78,11 @@ export class TermFunctionBase extends ExpressionFunctionBase implements ITermFun
     super({
       arity,
       operator,
-      apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression> => this.applyOnTerms(
-        TermFunctionBase.evaluateArgumentsDirectly(args, exprEval, mapping) ??
-          await Promise.all(args.map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping))),
-        exprEval,
-      ),
+      apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression | ExpressionError> => {
+        const terms = valuesOrExpressionError(TermFunctionBase.evaluateArgumentsDirectly(args, exprEval, mapping) ??
+          await Promise.all(args.map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping))));
+        return isExpressionError(terms) ? terms : this.applyOnTerms(terms, exprEval);
+      },
     });
 
     this.overloads = overloads;
@@ -95,11 +99,11 @@ export class TermFunctionBase extends ExpressionFunctionBase implements ITermFun
     args: Expression[],
     exprEval: IInternalEvaluator,
     mapping: IEvalContext['mapping'],
-  ): TermExpression[] | undefined {
+  ): (TermExpression | ExpressionError)[] | undefined {
     if (!exprEval.evaluateDirectly) {
       return undefined;
     }
-    const terms: TermExpression[] = [];
+    const terms: (TermExpression | ExpressionError)[] = [];
     for (const arg of args) {
       const term = exprEval.evaluateDirectly(arg, mapping);
       if (!term) {
@@ -110,17 +114,28 @@ export class TermFunctionBase extends ExpressionFunctionBase implements ITermFun
     return terms;
   }
 
-  public applyOnTerms(args: TermExpression[], exprEval: IInternalEvaluator): TermExpression {
-    const concreteFunction =
-      this.overloads.search(
-        args,
-        exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
-        exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
-      ) ?? this.handleInvalidTypes(args);
-    return concreteFunction(exprEval)(args);
+  public applyOnTerms(args: TermExpression[], exprEval: IInternalEvaluator): TermExpression | ExpressionError {
+    const concreteFunction = this.overloads.search(
+      args,
+      exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
+      exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
+    );
+    if (!concreteFunction) {
+      return this.handleInvalidTypes(args);
+    }
+    try {
+      return concreteFunction(exprEval)(args);
+    } catch (error: unknown) {
+      return rethrowUnlessExpressionError(error);
+    }
   }
 
-  protected handleInvalidTypes(args: TermExpression[]): never {
-    throw new InvalidArgumentTypes(args, this.operator);
+  /**
+   * Create the error for arguments that no overload of this function accepts.
+   * @param args The evaluated arguments.
+   * @return The expression error.
+   */
+  protected handleInvalidTypes(args: TermExpression[]): ExpressionError {
+    return new InvalidArgumentTypes(args, this.operator);
   }
 }

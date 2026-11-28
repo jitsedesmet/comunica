@@ -13,7 +13,6 @@ import type { IQueryOperationResultBindings, Bindings, IActionContext } from '@c
 import type { Algebra } from '@comunica/utils-algebra';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
-import * as sparqlee from '@comunica/utils-expression-evaluator';
 import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
@@ -55,6 +54,8 @@ describe('ActorQueryOperationFilter', () => {
   const truthyExpression = parse('"nonemptystring"');
   const falsyExpression = parse('""');
   const erroringExpression = parse('?a + ?a');
+  // Aggregates can only be evaluated by aggregators
+  const hardErroringExpression = AF.createAggregateExpression('count', AF.createWildcardExpression(), false);
   const unknownExpression = AF.createOperatorExpression('DUMMY', []);
 
   beforeEach(() => {
@@ -207,11 +208,8 @@ describe('ActorQueryOperationFilter', () => {
     });
 
     it('should emit an error for a hard erroring filter', async() => {
-      Object.defineProperty(sparqlee, 'isExpressionError', { writable: true });
-      // eslint-disable-next-line jest/prefer-spy-on
-      (<any> sparqlee).isExpressionError = jest.fn(() => false);
       const op = {
-        operation: AF.createFilter(AF.createBgp([]), erroringExpression),
+        operation: AF.createFilter(AF.createBgp([]), hardErroringExpression),
         context,
       };
       const output: IQueryOperationResultBindings = <any> await actor.run(op, undefined);

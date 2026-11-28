@@ -56,6 +56,6 @@ describe('evaluation of \'bound\'', () => {
       algExpr,
       context: getMockEEActionContext(),
     }, undefined);
-    await expect(evaluator.evaluate(BF.bindings())).rejects.toThrow(Eval.InvalidArgumentTypes);
+    await expect(evaluator.evaluate(BF.bindings())).resolves.toBeInstanceOf(Eval.InvalidArgumentTypes);
   });
 });

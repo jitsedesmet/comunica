@@ -1,7 +1,9 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
-import type { IEvalContext, TermExpression } from '@comunica/types';
+import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
   bool,
+  effectiveBooleanValue,
+  isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -14,25 +16,20 @@ export class ExpressionFunctionLogicalAnd extends ExpressionFunctionBase {
     super({
       arity: 2,
       operator: SparqlOperator.LOGICAL_AND,
-      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression> => {
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const [ leftExpr, rightExpr ] = args;
-        try {
-          const leftTerm = await exprEval.evaluatorExpressionEvaluation(leftExpr, mapping);
-          const left = leftTerm.coerceEBV();
-          if (!left) {
-            return bool(false);
-          }
-          const rightTerm = await exprEval.evaluatorExpressionEvaluation(rightExpr, mapping);
-          const right = rightTerm.coerceEBV();
-          return bool(right);
-        } catch (error: unknown) {
-          const rightErrorTerm = await exprEval.evaluatorExpressionEvaluation(rightExpr, mapping);
-          const rightError = rightErrorTerm.coerceEBV();
-          if (rightError) {
-            throw error;
-          }
+        const left = effectiveBooleanValue(await exprEval.evaluatorExpressionEvaluation(leftExpr, mapping));
+        if (left === false) {
           return bool(false);
         }
+        const right = effectiveBooleanValue(await exprEval.evaluatorExpressionEvaluation(rightExpr, mapping));
+        if (right === false) {
+          return bool(false);
+        }
+        if (isExpressionError(right)) {
+          return right;
+        }
+        return isExpressionError(left) ? left : bool(true);
       },
     });
   }

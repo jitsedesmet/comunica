@@ -1,5 +1,6 @@
 import type { ComunicaDataFactory, IExpressionEvaluator } from '@comunica/types';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
+import { ExpressionError, UnboundVariableError } from '@comunica/utils-expression-evaluator';
 import {
   getMockEEActionContext,
   getMockEEFactory,
@@ -44,5 +45,36 @@ describe('aggregate evaluator', () => {
     const evaluator: AggregateEvaluator = new EmptyEvaluator(temp, false);
     await Promise.all([ evaluator.putBindings(BF.bindings()), evaluator.putBindings(BF.bindings()) ]);
     await expect(evaluator.result()).resolves.toBeUndefined();
+  });
+
+  describe('with an evaluator that returns expression errors', () => {
+    let evaluator: IExpressionEvaluator;
+
+    beforeEach(async() => {
+      evaluator = await getMockEEFactory().run({
+        algExpr: makeAggregate('sum').expression,
+        context: getMockEEActionContext(),
+      }, undefined);
+    });
+
+    it('skips unbound variables', async() => {
+      jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new UnboundVariableError('?x', BF.bindings()));
+      const aggregator = new EmptyEvaluator(evaluator, false, true);
+      const putTerm = jest.spyOn(aggregator, 'putTerm');
+      await aggregator.putBindings(BF.bindings());
+      expect(putTerm).not.toHaveBeenCalled();
+    });
+
+    it('has no result for other errors', async() => {
+      jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new ExpressionError('apple'));
+      const aggregator = new EmptyEvaluator(evaluator, false);
+      await aggregator.putBindings(BF.bindings());
+      await expect(aggregator.result()).resolves.toBeUndefined();
+    });
+
+    it('throws other errors if it should throw errors', async() => {
+      jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new ExpressionError('apple'));
+      await expect(new EmptyEvaluator(evaluator, false, true).putBindings(BF.bindings())).rejects.toThrow('apple');
+    });
   });
 });

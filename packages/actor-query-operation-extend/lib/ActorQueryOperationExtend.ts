@@ -46,22 +46,21 @@ export class ActorQueryOperationExtend extends ActorQueryOperationTypedMediated<
     const transform = async(bindings: Bindings, next: any, push: (pusbBindings: Bindings) => void): Promise<void> => {
       try {
         const result = await evaluator.evaluate(bindings);
-        // Extend operation is undefined when the key already exists
-        // We just override it here.
-        const extended = bindings.set(variable, result);
-        push(extended);
-      } catch (error: unknown) {
-        if (isExpressionError(<Error> error)) {
+        if (isExpressionError(result)) {
           // Errors silently don't actually extend according to the spec
           push(bindings);
           // But let's warn anyway
           this.logWarn(context, 'Expression error for extend operation', () => ({
-            error,
+            error: result,
             bindings: bindingsToString(bindings),
           }));
         } else {
-          bindingsStream.emit('error', error);
+          // Extend operation is undefined when the key already exists
+          // We just override it here.
+          push(bindings.set(variable, result));
         }
+      } catch (error: unknown) {
+        bindingsStream.emit('error', error);
       }
       next();
     };

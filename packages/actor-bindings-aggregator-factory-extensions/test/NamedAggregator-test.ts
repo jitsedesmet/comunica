@@ -1,4 +1,5 @@
 import type { IExpressionEvaluator, IExtensionAggregator } from '@comunica/types';
+import { ExpressionError } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import {
   BF,
@@ -100,6 +101,17 @@ describe('NamedAggregator', () => {
   "y": "\\"2\\""
 }`,
     });
+  });
+
+  it('should have no result when an argument evaluates to an expression error', async() => {
+    const error = new ExpressionError('expression error');
+    jest.spyOn(evaluators[1], 'evaluate').mockResolvedValue(error);
+    const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
+    await namedAggregator.putBindings(bindingsXY());
+    expect(aggregator.put).not.toHaveBeenCalled();
+    await expect(namedAggregator.result()).resolves.toBeUndefined();
+    expect(logWarn).toHaveBeenCalledTimes(1);
+    expect(logWarn.mock.calls[0][1]().error).toBe(error);
   });
 
   it('should not put arguments evaluated after an error occurred', async() => {

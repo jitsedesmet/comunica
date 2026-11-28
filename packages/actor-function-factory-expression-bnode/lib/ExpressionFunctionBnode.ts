@@ -1,11 +1,12 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { Expression, IEvalContext, TermExpression } from '@comunica/types';
+import type { Expression, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import { BlankNodeBindingsScoped } from '@comunica/utils-data-factory';
 import {
   BlankNode,
   declare,
   InvalidArgumentTypes,
+  isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -29,11 +30,14 @@ export class ExpressionFunctionBnode extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.BNODE,
-      apply: async(context: IEvalContext): Promise<TermExpression> => {
+      apply: async(context: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const { args, mapping, exprEval } = context;
         const input = args.length === 1 ?
           await exprEval.evaluatorExpressionEvaluation(args[0], mapping) :
           undefined;
+        if (isExpressionError(input)) {
+          return input;
+        }
 
         let strInput: string | undefined;
         if (input) {
@@ -43,9 +47,13 @@ export class ExpressionFunctionBnode extends ExpressionFunctionBase {
             exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
           );
           if (!operation) {
-            throw new InvalidArgumentTypes(args, SparqlOperator.BNODE);
+            return new InvalidArgumentTypes(args, SparqlOperator.BNODE);
           }
-          strInput = operation(exprEval)([ input ]).str();
+          const label = operation(exprEval)([ input ]);
+          if (isExpressionError(label)) {
+            return label;
+          }
+          strInput = label.str();
         }
 
         const bnode = new BlankNodeBindingsScoped(strInput ?? `BNODE_${ExpressionFunctionBnode.bnodeCounter++}`);

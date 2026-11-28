@@ -1,11 +1,8 @@
 import type { ITermFunction } from '@comunica/bus-function-factory';
 import { TermFunctionBase } from '@comunica/bus-function-factory';
-import type {
-  BooleanLiteral,
-} from '@comunica/utils-expression-evaluator';
 import {
-  bool,
   declare,
+  negateBooleanLiteral,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -17,8 +14,7 @@ export class TermFunctionInequality extends TermFunctionBase {
       overloads: declare(SparqlOperator.NOT_EQUAL)
         .set([ 'term', 'term' ], expressionEvaluator =>
           ([ first, second ]) =>
-            bool(!(<BooleanLiteral> this.equalityFunction
-              .applyOnTerms([ first, second ], expressionEvaluator)).typedValue), false)
+            negateBooleanLiteral(this.equalityFunction.applyOnTerms([ first, second ], expressionEvaluator)), false)
         .collect(),
     });
   }

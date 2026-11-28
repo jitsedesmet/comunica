@@ -34,8 +34,8 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
       this.state = { sum, count: 1 };
     } else {
       const internalTerm = this.termToNumericOrError(term);
-      this.state.sum = <Eval.NumericLiteral> this.additionFunction
-        .applyOnTerms([ this.state.sum, internalTerm ], this.evaluator);
+      this.state.sum = <Eval.NumericLiteral> Eval.throwIfExpressionError(this.additionFunction
+        .applyOnTerms([ this.state.sum, internalTerm ], this.evaluator));
       this.state.count++;
     }
   }
@@ -45,7 +45,9 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
       return this.emptyValue();
     }
     const count = new Eval.IntegerLiteral(this.state.count);
-    const result = this.divisionFunction.applyOnTerms([ this.state.sum, count ], this.evaluator);
+    const result = Eval.throwIfExpressionError(
+      this.divisionFunction.applyOnTerms([ this.state.sum, count ], this.evaluator),
+    );
     return result.toRDF(this.dataFactory);
   }
 }
