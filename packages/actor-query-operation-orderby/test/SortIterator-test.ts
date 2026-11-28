@@ -180,4 +180,25 @@ describe('SortIterator', () => {
       await expect(arrayifyStream(iterator)).resolves.toEqual([ 2, 3, 1 ]);
     });
   });
+
+  describe('with a sort function that throws', () => {
+    const throwing = (): number => {
+      throw new Error('incomparable');
+    };
+
+    it('should emit the error when sorting the whole stream', async() => {
+      const iterator = new SortIterator(new ArrayIterator([ 2, 1 ], { autoStart: false }), throwing);
+      await expect(arrayifyStream(iterator)).rejects.toThrow('incomparable');
+    });
+
+    it('should emit the error when sorting within a window', async() => {
+      const iterator = new SortIterator(new ArrayIterator([ 2, 1 ], { autoStart: false }), throwing, { window: 2 });
+      await expect(arrayifyStream(iterator)).rejects.toThrow('incomparable');
+    });
+
+    it('should emit the error when keeping the smallest items for a limit', async() => {
+      const iterator = new SortIterator(new ArrayIterator([ 2, 1, 3 ], { autoStart: false }), throwing, { limit: 2 });
+      await expect(arrayifyStream(iterator)).rejects.toThrow('incomparable');
+    });
+  });
 });

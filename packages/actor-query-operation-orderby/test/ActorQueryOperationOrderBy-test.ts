@@ -405,6 +405,28 @@ describe('ActorQueryOperationOrderBySparqlee', () => {
       ]);
     });
 
+    it('should emit an error when comparing terms throws', async() => {
+      const throwingComparatorFactory: any = {
+        mediate: async() => ({
+          orderTypes() {
+            throw new Error('incomparable');
+          },
+        }),
+      };
+      actor = new ActorQueryOperationOrderBy({
+        name: 'actor',
+        bus,
+        mediatorQueryOperation,
+        mediatorExpressionEvaluatorFactory,
+        mediatorTermComparatorFactory: throwingComparatorFactory,
+      });
+      for (const expressions of [[ orderA ], [ orderA, orderB ]]) {
+        const op: any = { operation: { type: 'orderby', input: {}, expressions }, context };
+        const output = await actor.run(op, undefined);
+        await expect(arrayifyStream(getSafeBindings(output).bindingsStream)).rejects.toThrow('incomparable');
+      }
+    });
+
     it('should emit an error on a hard erroring expression', async() => {
       // Aggregates can only be evaluated by aggregators
       const hardErroringExpression = AF.createAggregateExpression('count', AF.createWildcardExpression(), false);

@@ -26,6 +26,33 @@ export class SortIterator<T> extends TransformIterator<T, T> {
 
   // Reads the smallest item in the current sorting window
   public override _read(count: number, done: () => void): void {
+    this.destroyOnError(() => this.readIntoWindow());
+    done();
+  }
+
+  // Flushes remaining data after the source has ended
+  public override _flush(done: () => void): void {
+    this.destroyOnError(() => this.pushRemaining());
+    done();
+  }
+
+  /**
+   * Run an operation that sorts items, destroying this iterator with the error that sorting throws,
+   * such as an error of comparing items, which would otherwise escape the iterator.
+   * @param operation The operation that sorts items.
+   */
+  private destroyOnError(operation: () => void): void {
+    try {
+      operation();
+    } catch (error: unknown) {
+      this.destroy(<Error> error);
+    }
+  }
+
+  /**
+   * Buffers the available items, and pushes the smallest item once the sorting window is full.
+   */
+  private readIntoWindow(): void {
     let item;
 
     // Without a window, all items must be buffered before anything can be emitted anyway.
@@ -37,7 +64,7 @@ export class SortIterator<T> extends TransformIterator<T, T> {
         this.offer(item);
         item = this.source!.read();
       }
-      return done();
+      return;
     }
 
     let { length } = this.sorted;
@@ -71,11 +98,12 @@ export class SortIterator<T> extends TransformIterator<T, T> {
     if (length === this.windowLength) {
       this._push(this.sorted.pop()!);
     }
-    done();
   }
 
-  // Flushes remaining data after the source has ended
-  public override _flush(done: () => void): void {
+  /**
+   * Sorts the buffered items if that has not happened while reading them, and pushes them.
+   */
+  private pushRemaining(): void {
     if (this.windowLength === Number.POSITIVE_INFINITY) {
       // Array.prototype.sort is stable, so sorting ascending and reversing keeps equal items
       // in their original order once they are popped off the end below.
@@ -86,7 +114,6 @@ export class SortIterator<T> extends TransformIterator<T, T> {
     while (length--) {
       this._push(this.sorted.pop()!);
     }
-    done();
   }
 
   /**
