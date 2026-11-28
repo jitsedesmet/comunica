@@ -93,7 +93,8 @@ export interface IQueryContextCommon {
   readOnly?: boolean;
   extensionFunctions?: Record<string, AsyncExtensionFunction>;
   extensionFunctionsAlwaysPushdown?: boolean;
-  extensionFunctionCreator?: (functionNamedNode: RDF.NamedNode) => AsyncExtensionFunction | undefined;
+  extensionFunctionCreator?: (functionNamedNode: RDF.NamedNode) =>
+  AsyncExtensionFunction | undefined | Promise<AsyncExtensionFunction | undefined>;
   extensionAggregators?: Record<string, ExtensionAggregator>;
   extensionAggregatorCreator?: ExtensionAggregatorCreator;
   functionArgumentsCache?: FunctionArgumentsCache;
