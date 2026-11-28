@@ -5,6 +5,7 @@ import type {
 } from '@comunica/utils-expression-evaluator';
 import {
   declare,
+  mapUnlessExpressionError,
   parseYearMonthDuration,
   trimToYearMonthDuration,
   TypeURL,
@@ -22,7 +23,10 @@ export class TermFunctionXsdToYearMonthDuration extends TermFunctionBase {
           // Copy is needed to make sure the dataType is changed, even when the provided type was a subtype
           new YearMonthDurationLiteral(trimToYearMonthDuration(val.typedValue)))
         .onStringly1(() => (val: TermExpression) =>
-          new YearMonthDurationLiteral(parseYearMonthDuration(val.str())))
+          mapUnlessExpressionError(
+            parseYearMonthDuration(val.str()),
+            duration => new YearMonthDurationLiteral(duration),
+          ))
         .collect(),
     });
   }

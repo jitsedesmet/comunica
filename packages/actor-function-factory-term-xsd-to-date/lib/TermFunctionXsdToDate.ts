@@ -7,6 +7,7 @@ import type {
 import {
   DateLiteral,
   declare,
+  mapUnlessExpressionError,
   parseDate,
   TypeURL,
 } from '@comunica/utils-expression-evaluator';
@@ -20,7 +21,7 @@ export class TermFunctionXsdToDate extends TermFunctionBase {
         .onUnary(TypeURL.XSD_DATE, () => (val: DateLiteral) => new DateLiteral(val.typedValue, val.strValue))
         .onUnary(TypeURL.XSD_DATE_TIME, () => (val: DateTimeLiteral) =>
           new DateLiteral(val.typedValue))
-        .onStringly1(() => (val: Term) => new DateLiteral(parseDate(val.str())))
+        .onStringly1(() => (val: Term) => mapUnlessExpressionError(parseDate(val.str()), date => new DateLiteral(date)))
         .collect(),
     });
   }

@@ -192,7 +192,11 @@ export type TermExpression = IExpressionProps & {
   expressionType: ExpressionType.Term;
   termType: TermType;
   str: () => string;
-  coerceEBV: () => boolean;
+  /**
+   * Coerce this term to its effective boolean value: https://www.w3.org/TR/sparql11-query/#ebv
+   * @return The effective boolean value, or the error for terms that have none.
+   */
+  coerceEBV: () => boolean | ExpressionError;
   toRDF: (dataFactory: ComunicaDataFactory) => RDF.Term;
 };
 

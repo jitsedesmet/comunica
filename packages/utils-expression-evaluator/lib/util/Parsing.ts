@@ -49,17 +49,14 @@ export function parseXSDDecimal(value: string): number | undefined {
 }
 
 /**
- * Return the parsed value, or throw a {@link ParseError} if parsing failed.
+ * Return the parsed value, or a {@link ParseError} if parsing failed.
  * @param parsed The parsed value, or undefined if parsing failed.
  * @param value The string that was parsed.
  * @param type The name of the type the string was parsed as.
- * @return The parsed value.
+ * @return The parsed value, or the parse error.
  */
-function parsedOrThrow<T>(parsed: T | undefined, value: string, type: string): T {
-  if (parsed === undefined) {
-    throw new ParseError(value, type);
-  }
-  return parsed;
+function parsedOrError<T>(parsed: T | undefined, value: string, type: string): T | ParseError {
+  return parsed ?? new ParseError(value, type);
 }
 
 /**
@@ -82,12 +79,12 @@ export function parseDateTimeOrUndefined(dateTimeStr: string): IDateTimeRepresen
 }
 
 /**
- * Parses an xsd:dateTime, throwing a {@link ParseError} if the string is not a valid xsd:dateTime.
+ * Parses an xsd:dateTime.
  * @param dateTimeStr The string to parse.
- * @return The dateTime.
+ * @return The dateTime, or a {@link ParseError} if the string is not a valid xsd:dateTime.
  */
-export function parseDateTime(dateTimeStr: string): IDateTimeRepresentation {
-  return parsedOrThrow(parseDateTimeOrUndefined(dateTimeStr), dateTimeStr, 'dateTime');
+export function parseDateTime(dateTimeStr: string): IDateTimeRepresentation | ParseError {
+  return parsedOrError(parseDateTimeOrUndefined(dateTimeStr), dateTimeStr, 'dateTime');
 }
 
 function parseTimeZone(timeZoneStr: string): Partial<ITimeZoneRepresentation> {
@@ -136,12 +133,12 @@ export function parseDateOrUndefined(dateStr: string): IDateRepresentation | und
 }
 
 /**
- * Parses an xsd:date, throwing a {@link ParseError} if the string is not a valid xsd:date.
+ * Parses an xsd:date.
  * @param dateStr The string to parse.
- * @return The date.
+ * @return The date, or a {@link ParseError} if the string is not a valid xsd:date.
  */
-export function parseDate(dateStr: string): IDateRepresentation {
-  return parsedOrThrow(parseDateOrUndefined(dateStr), dateStr, 'date');
+export function parseDate(dateStr: string): IDateRepresentation | ParseError {
+  return parsedOrError(parseDateOrUndefined(dateStr), dateStr, 'date');
 }
 
 /**
@@ -186,12 +183,12 @@ export function parseTimeOrUndefined(timeStr: string): ITimeRepresentation | und
 }
 
 /**
- * Parses an xsd:time, throwing a {@link ParseError} if the string is not a valid xsd:time.
+ * Parses an xsd:time.
  * @param timeStr The string to parse.
- * @return The time.
+ * @return The time, or a {@link ParseError} if the string is not a valid xsd:time.
  */
-export function parseTime(timeStr: string): ITimeRepresentation {
-  return parsedOrThrow(parseTimeOrUndefined(timeStr), timeStr, 'time');
+export function parseTime(timeStr: string): ITimeRepresentation | ParseError {
+  return parsedOrError(parseTimeOrUndefined(timeStr), timeStr, 'time');
 }
 
 /**
@@ -235,12 +232,12 @@ export function parseDurationOrUndefined(durationStr: string): Partial<IDuration
 }
 
 /**
- * Parses an xsd:duration, throwing a {@link ParseError} if the string is not a valid xsd:duration.
+ * Parses an xsd:duration.
  * @param durationStr The string to parse.
- * @return The duration.
+ * @return The duration, or a {@link ParseError} if the string is not a valid xsd:duration.
  */
-export function parseDuration(durationStr: string): Partial<IDurationRepresentation> {
-  return parsedOrThrow(parseDurationOrUndefined(durationStr), durationStr, 'duration');
+export function parseDuration(durationStr: string): Partial<IDurationRepresentation> | ParseError {
+  return parsedOrError(parseDurationOrUndefined(durationStr), durationStr, 'duration');
 }
 
 /**
@@ -258,12 +255,12 @@ Partial<IYearMonthDurationRepresentation> | undefined {
 }
 
 /**
- * Parses an xsd:yearMonthDuration, throwing a {@link ParseError} if the string is not a valid xsd:yearMonthDuration.
+ * Parses an xsd:yearMonthDuration.
  * @param durationStr The string to parse.
- * @return The duration.
+ * @return The duration, or a {@link ParseError} if the string is not a valid xsd:yearMonthDuration.
  */
-export function parseYearMonthDuration(durationStr: string): Partial<IYearMonthDurationRepresentation> {
-  return parsedOrThrow(parseYearMonthDurationOrUndefined(durationStr), durationStr, 'yearMonthDuration');
+export function parseYearMonthDuration(durationStr: string): Partial<IYearMonthDurationRepresentation> | ParseError {
+  return parsedOrError(parseYearMonthDurationOrUndefined(durationStr), durationStr, 'yearMonthDuration');
 }
 
 /**
@@ -281,10 +278,10 @@ Partial<IDayTimeDurationRepresentation> | undefined {
 }
 
 /**
- * Parses an xsd:dayTimeDuration, throwing a {@link ParseError} if the string is not a valid xsd:dayTimeDuration.
+ * Parses an xsd:dayTimeDuration.
  * @param durationStr The string to parse.
- * @return The duration.
+ * @return The duration, or a {@link ParseError} if the string is not a valid xsd:dayTimeDuration.
  */
-export function parseDayTimeDuration(durationStr: string): Partial<IDayTimeDurationRepresentation> {
-  return parsedOrThrow(parseDayTimeDurationOrUndefined(durationStr), durationStr, 'dayTimeDuration');
+export function parseDayTimeDuration(durationStr: string): Partial<IDayTimeDurationRepresentation> | ParseError {
+  return parsedOrError(parseDayTimeDurationOrUndefined(durationStr), durationStr, 'dayTimeDuration');
 }

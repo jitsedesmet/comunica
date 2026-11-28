@@ -20,7 +20,7 @@ export class TermFunctionXsdToInteger extends TermFunctionBase {
         .onBoolean1Typed(() => val => integer(val ? 1 : 0))
         .onNumeric1(() => (val: NumericLiteral) => {
           if (!Number.isFinite(val.typedValue)) {
-            throw new CastError(val, TypeURL.XSD_INTEGER);
+            return new CastError(val, TypeURL.XSD_INTEGER);
           }
           return integer(Math.trunc(val.typedValue));
         })
@@ -28,7 +28,7 @@ export class TermFunctionXsdToInteger extends TermFunctionBase {
           // The xsd:integer lexical form, with surrounding whitespace collapsed
           const match = /^[\t\n\r ]*([+-]?\d+)[\t\n\r ]*$/u.exec(val.str());
           if (!match) {
-            throw new CastError(val, TypeURL.XSD_INTEGER);
+            return new CastError(val, TypeURL.XSD_INTEGER);
           }
           return integer(Number.parseInt(match[1], 10));
         })

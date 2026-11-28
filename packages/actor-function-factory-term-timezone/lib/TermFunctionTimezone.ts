@@ -25,7 +25,7 @@ export class TermFunctionTimezone extends TermFunctionBase {
               minutes: date.typedValue.zoneMinutes,
             };
             if (duration.hours === undefined && duration.minutes === undefined) {
-              throw new InvalidTimezoneCall(date.str());
+              return new InvalidTimezoneCall(date.str());
             }
             return new DayTimeDurationLiteral(duration);
           },

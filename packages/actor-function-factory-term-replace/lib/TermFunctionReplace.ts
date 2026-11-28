@@ -5,7 +5,9 @@ import {
   declare,
   dirLangString,
   ExpressionError,
+  isExpressionError,
   langString,
+  mapUnlessExpressionError,
   SparqlOperator,
   string,
   TypeURL,
@@ -24,52 +26,46 @@ export class TermFunctionReplace extends TermFunctionBase {
         .onTernaryTyped(
           [ TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => (arg: string, pattern: string, replacement: string) =>
-            string(replace(arg, pattern, replacement)),
+            mapUnlessExpressionError(replace(arg, pattern, replacement), result => string(result)),
         )
         .set(
           [ TypeURL.RDF_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
-          () => ([ arg, pattern, replacement ]: [LangStringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(arg.typedValue, pattern.typedValue, replacement.typedValue);
-            return langString(result, arg.language);
-          },
+          () => ([ arg, pattern, replacement ]: [LangStringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue),
+              result => langString(result, arg.language),
+            ),
         )
         .set(
           [ TypeURL.RDF_DIR_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
-          () => ([ arg, pattern, replacement ]: [DirLangStringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(arg.typedValue, pattern.typedValue, replacement.typedValue);
-            return dirLangString(result, arg.language, arg.direction);
-          },
+          () => ([ arg, pattern, replacement ]: [DirLangStringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue),
+              result => dirLangString(result, arg.language, arg.direction),
+            ),
         )
         .onQuaternaryTyped(
           [ TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => (arg: string, pattern: string, replacement: string, flags: string) =>
-            string(replace(arg, pattern, replacement, flags)),
+            mapUnlessExpressionError(replace(arg, pattern, replacement, flags), result => string(result)),
         )
         .set(
           [ TypeURL.RDF_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => ([ arg, pattern, replacement, flags ]:
-          [LangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(
-              arg.typedValue,
-              pattern.typedValue,
-              replacement.typedValue,
-              flags.typedValue,
-            );
-            return langString(result, arg.language);
-          },
+          [LangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue, flags.typedValue),
+              result => langString(result, arg.language),
+            ),
         )
         .set(
           [ TypeURL.RDF_DIR_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => ([ arg, pattern, replacement, flags ]:
-          [DirLangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(
-              arg.typedValue,
-              pattern.typedValue,
-              replacement.typedValue,
-              flags.typedValue,
-            );
-            return dirLangString(result, arg.language, arg.direction);
-          },
+          [DirLangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue, flags.typedValue),
+              result => dirLangString(result, arg.language, arg.direction),
+            ),
         )
         .collect(),
     });
@@ -80,17 +76,21 @@ export class TermFunctionReplace extends TermFunctionBase {
    * if it had the same pattern, replacement, and flags, as these are usually constant within an expression.
    * https://www.w3.org/TR/xpath-functions/#func-replace
    */
-  public static createReplace(): (arg: string, pattern: string, replacement: string, flags?: string) => string {
+  public static createReplace():
+  (arg: string, pattern: string, replacement: string, flags?: string) => string | ExpressionError {
     let lastPattern: string | undefined;
     let lastReplacement: string | undefined;
     let lastFlags: string | undefined;
-    let compiled: ICompiledReplace;
-    return (arg: string, pattern: string, replacement: string, flags = ''): string => {
+    let compiled: ICompiledReplace | ExpressionError;
+    return (arg: string, pattern: string, replacement: string, flags = ''): string | ExpressionError => {
       if (pattern !== lastPattern || replacement !== lastReplacement || flags !== lastFlags) {
         compiled = TermFunctionReplace.compile(pattern, replacement, flags);
         lastPattern = pattern;
         lastReplacement = replacement;
         lastFlags = flags;
+      }
+      if (isExpressionError(compiled)) {
+        return compiled;
       }
       const { regex, replacer } = compiled;
       return typeof replacer === 'string' ? arg.replaceAll(regex, replacer) : arg.replaceAll(regex, replacer);
@@ -102,8 +102,9 @@ export class TermFunctionReplace extends TermFunctionBase {
    * @param pattern An fn:replace pattern.
    * @param replacement An fn:replace replacement string.
    * @param flags fn:replace flags.
+   * @return The arguments for String.prototype.replaceAll, or the error of an invalid replacement string.
    */
-  public static compile(pattern: string, replacement: string, flags: string): ICompiledReplace {
+  public static compile(pattern: string, replacement: string, flags: string): ICompiledReplace | ExpressionError {
     flags = TermFunctionRegex.cleanFlags(flags);
     if (flags.includes('x')) {
       pattern = TermFunctionRegex.flagX(pattern);
@@ -119,7 +120,11 @@ export class TermFunctionReplace extends TermFunctionBase {
     if (literal) {
       return { regex, replacer: TermFunctionReplace.escapeJsReplacement(replacement) };
     }
-    const { literals, references } = TermFunctionReplace.parseReplacement(replacement);
+    const parsedReplacement = TermFunctionReplace.parseReplacement(replacement);
+    if (isExpressionError(parsedReplacement)) {
+      return parsedReplacement;
+    }
+    const { literals, references } = parsedReplacement;
     if (references.length === 0) {
       return { regex, replacer: TermFunctionReplace.escapeJsReplacement(literals[0]) };
     }
@@ -158,8 +163,10 @@ export class TermFunctionReplace extends TermFunctionBase {
    * Splits an fn:replace replacement string into literal parts and the digits of '$' references,
    * where literals[i] precedes references[i].
    * @param replacement An fn:replace replacement string.
+   * @return The literal parts and references, or the error of an invalid replacement string.
    */
-  public static parseReplacement(replacement: string): { literals: string[]; references: string[] } {
+  public static parseReplacement(replacement: string):
+  { literals: string[]; references: string[] } | ExpressionError {
     const literals: string[] = [];
     const references: string[] = [];
     let literal = '';
@@ -168,7 +175,7 @@ export class TermFunctionReplace extends TermFunctionBase {
       if (char === '\\') {
         const next = replacement[i + 1];
         if (next !== '\\' && next !== '$') {
-          throw new ExpressionError(`Invalid replacement string '${replacement}': '\\' must be followed by '\\' or '$'`);
+          return new ExpressionError(`Invalid replacement string '${replacement}': '\\' must be followed by '\\' or '$'`);
         }
         literal += next;
         i++;
@@ -178,7 +185,7 @@ export class TermFunctionReplace extends TermFunctionBase {
           end++;
         }
         if (end === i + 1) {
-          throw new ExpressionError(`Invalid replacement string '${replacement}': '$' must be followed by a digit`);
+          return new ExpressionError(`Invalid replacement string '${replacement}': '$' must be followed by a digit`);
         }
         literals.push(literal);
         references.push(replacement.slice(i + 1, end));

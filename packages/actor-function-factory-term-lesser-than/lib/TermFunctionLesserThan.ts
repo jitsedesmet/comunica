@@ -12,6 +12,7 @@ import {
   InvalidArgumentTypes,
   InvalidLexicalForm,
   isExpressionError,
+  mapUnlessExpressionError,
   negateBooleanLiteral,
   NonLexicalLiteral,
   nonLexicalComparisonHandler,
@@ -146,28 +147,22 @@ export class TermFunctionLesserThan extends TermFunctionBase {
   }
 
   /**
-   * Compare the value of two literals, given a comparator, comparator defaults to JS `<`.
+   * Compare the value of two literals, given a comparator, which defaults to JS `<`.
+   * Non-lexical literals are compared by their string, or result in an error, depending on the context.
+   * @param exprEval The evaluator.
+   * @param comparator The comparator of literals that are not non-lexical.
+   * @return The implementation that compares two literals.
    */
   private literalLesserThan<LiteralType extends Literal<ISerializable>>(
     exprEval: IInternalEvaluator,
     comparator: (arg: Tuple<LiteralType>) => boolean = ([ left, right ]) => left.typedValue < right.typedValue,
-  ): ([ left, right ]: Tuple<LiteralType>) => BooleanLiteral {
-    return (args: Tuple<LiteralType>) => bool(this.nonLexicalWrapper<LiteralType>(
-      exprEval,
-      comparator,
-    )(args));
-  }
-
-  private nonLexicalWrapper<LiteralType extends Literal<ISerializable>>(
-    exprEval: IInternalEvaluator,
-    comparator: (args: Tuple<LiteralType>) => boolean,
-  ): (args: Tuple<LiteralType>) => boolean {
+  ): ([ left, right ]: Tuple<LiteralType>) => BooleanLiteral | ExpressionError {
     return ([ left, right ]: Tuple<LiteralType>) => {
-      const nonLexicalCompareResult = nonLexicalComparisonHandler(exprEval, left, right);
-      if (nonLexicalCompareResult !== undefined) {
-        return nonLexicalCompareResult === -1;
+      const nonLexicalOrder = nonLexicalComparisonHandler(exprEval, left, right);
+      if (nonLexicalOrder === undefined) {
+        return bool(comparator([ left, right ]));
       }
-      return comparator([ left, right ]);
+      return mapUnlessExpressionError(nonLexicalOrder, order => bool(order === -1));
     };
   }
 

@@ -5,6 +5,7 @@ import {
   ExtensionFunctionError,
   InvalidArgumentTypes,
   InvalidLexicalForm,
+  mapUnlessExpressionError,
   NamedNode,
   rethrowUnlessExpressionError,
   throwIfExpressionError,
@@ -51,6 +52,17 @@ describe('Errors', () => {
     it('should return other values', () => {
       const term = new NamedNode('ex:a');
       expect(throwIfExpressionError(term)).toBe(term);
+    });
+  });
+
+  describe('mapUnlessExpressionError', () => {
+    it('should map values', () => {
+      expect(mapUnlessExpressionError(1, value => value + 1)).toBe(2);
+    });
+
+    it('should propagate expression errors', () => {
+      const error = new ExpressionError('apple');
+      expect(mapUnlessExpressionError(error, () => 2)).toBe(error);
     });
   });
 

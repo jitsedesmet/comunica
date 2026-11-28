@@ -21,7 +21,7 @@ export class TermFunctionStrLang extends TermFunctionBase {
           [ TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => (val: string, language: string) => {
             if (!language) {
-              throw new ExpressionError(`Unable to create language string for empty languages`);
+              return new ExpressionError(`Unable to create language string for empty languages`);
             }
             return new LangStringLiteral(val, language.toLowerCase());
           },

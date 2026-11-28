@@ -1,9 +1,12 @@
 import { ActorFunctionFactoryTermAddition } from '@comunica/actor-function-factory-term-addition';
+import { BlankNode, InvalidArgumentTypes } from '@comunica/utils-expression-evaluator';
 import {
+  getMockInternalEvaluator,
   runFuncTestTable,
   Notation,
 } from '@comunica/utils-jest';
 import { ActorFunctionFactoryTermStr } from '../lib';
+import { TermFunctionStr } from '../lib/TermFunctionStr';
 
 describe('like \'str\' receiving', () => {
   runFuncTestTable({
@@ -36,5 +39,12 @@ describe('like \'str\' receiving', () => {
         "simple" = "simple"
         "lang"@en = "lang"
       `,
+  });
+});
+
+describe('TermFunctionStr', () => {
+  it('returns an error for blank nodes, which have no string form', () => {
+    expect(new TermFunctionStr().applyOnTerms([ new BlankNode('b') ], getMockInternalEvaluator()))
+      .toBeInstanceOf(InvalidArgumentTypes);
   });
 });

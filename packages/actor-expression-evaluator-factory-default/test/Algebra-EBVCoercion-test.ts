@@ -18,7 +18,7 @@ describe('the coercion of RDF terms to it\'s EBV like', () => {
     });
     it(`should not coerce uri`, async() => {
       const transformed = await transformer.transformAlgebra(getMockExpression('<http://example.com>'));
-      expect(() => (<any> transformed).coerceEBV()).toThrow('Cannot coerce term to EBV');
+      expect((<any> transformed).coerceEBV().message).toContain('Cannot coerce term to EBV');
     });
   });
 });

@@ -20,10 +20,10 @@ export class TermFunctionStrLangdir extends TermFunctionBase {
           [ TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => (val: string, language: string, direction: string) => {
             if (!language) {
-              throw new ExpressionError(`Unable to create directional language string for empty languages`);
+              return new ExpressionError(`Unable to create directional language string for empty languages`);
             }
             if (direction !== 'ltr' && direction !== 'rtl') {
-              throw new ExpressionError(`Unable to create directional language string for direction "${direction}"`);
+              return new ExpressionError(`Unable to create directional language string for direction "${direction}"`);
             }
             return new DirLangStringLiteral(val, language.toLowerCase(), direction);
           },

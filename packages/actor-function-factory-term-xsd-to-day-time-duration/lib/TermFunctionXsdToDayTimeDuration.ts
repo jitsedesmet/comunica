@@ -6,6 +6,7 @@ import type {
 import {
   DayTimeDurationLiteral,
   declare,
+  mapUnlessExpressionError,
   parseDayTimeDuration,
   trimToDayTimeDuration,
   TypeURL,
@@ -22,7 +23,7 @@ export class TermFunctionXsdToDayTimeDuration extends TermFunctionBase {
           // Copy is needed to make sure the dataType is changed, even when the provided type was a subtype
           new DayTimeDurationLiteral(trimToDayTimeDuration(val.typedValue)))
         .onStringly1(() => (val: TermExpression) =>
-          new DayTimeDurationLiteral(parseDayTimeDuration(val.str())))
+          mapUnlessExpressionError(parseDayTimeDuration(val.str()), duration => new DayTimeDurationLiteral(duration)))
         .collect(),
     });
   }

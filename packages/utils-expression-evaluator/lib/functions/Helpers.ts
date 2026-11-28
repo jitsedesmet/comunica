@@ -20,13 +20,14 @@ import * as C from '../util/Consts';
 import { TypeURL } from '../util/Consts';
 import type { ExpressionError } from '../util/Errors';
 import * as Err from '../util/Errors';
-import { IncompatibleLanguageOperation, isExpressionError, rethrowUnlessExpressionError } from '../util/Errors';
+import { IncompatibleLanguageOperation, isExpressionError } from '../util/Errors';
 import type {
   ArgumentType,
 } from './OverloadTree';
 import { OverloadTree } from './OverloadTree';
 
 type Term = TermExpression;
+type TermOrError = TermExpression | ExpressionError;
 
 export function declare(identifier: string): Builder {
   return new Builder(identifier);
@@ -114,14 +115,14 @@ export class Builder {
   }
 
   public onUnary<T extends Term>(type: ArgumentType, op: (expressionEvaluator: IInternalEvaluator) =>
-  (val: T) => Term, addInvalidHandling = true): Builder {
+  (val: T) => TermOrError, addInvalidHandling = true): Builder {
     return this.set([ type ], expressionEvaluator =>
       ([ val ]: [T]) => op(expressionEvaluator)(val), addInvalidHandling);
   }
 
   public onUnaryTyped<T extends ISerializable>(
     type: ArgumentType,
-    op: (expressionEvaluator: IInternalEvaluator) => (val: T) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (val: T) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set([ type ], expressionEvaluator => ([ val ]: [E.Literal<T>]) =>
@@ -130,7 +131,7 @@ addInvalidHandling = true,
 
   public onBinary<L extends Term, R extends Term>(
     types: [ArgumentType, ArgumentType],
-    op: (expressionEvaluator: IInternalEvaluator) => (left: L, right: R) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (left: L, right: R) => TermOrError,
 addInvalidHandling = true,
   ):
     Builder {
@@ -140,7 +141,7 @@ addInvalidHandling = true,
 
   public onBinaryTyped<L extends ISerializable, R extends ISerializable>(
     types: [ArgumentType, ArgumentType],
-    op: (expressionEvaluator: IInternalEvaluator) => (left: L, right: R) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (left: L, right: R) => TermOrError,
 addInvalidHandling = true,
   ):
     Builder {
@@ -155,7 +156,7 @@ addInvalidHandling = true,
   public onTernaryTyped<A1 extends ISerializable, A2 extends ISerializable, A3 extends ISerializable>(
     types: [ArgumentType, ArgumentType, ArgumentType],
     op: (expressionEvaluator: IInternalEvaluator)
-    => (a1: A1, a2: A2, a3: A3) => Term,
+    => (a1: A1, a2: A2, a3: A3) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(types, expressionEvaluator => ([ a1, a2, a3 ]: [E.Literal<A1>, E.Literal<A2>, E.Literal<A3>]) =>
@@ -165,7 +166,7 @@ addInvalidHandling = true,
   public onTernary<A1 extends Term, A2 extends Term, A3 extends Term>(
     types: [ArgumentType, ArgumentType, ArgumentType],
     op: (expressionEvaluator: IInternalEvaluator) =>
-    (a1: A1, a2: A2, a3: A3) => Term,
+    (a1: A1, a2: A2, a3: A3) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(types, expressionEvaluator =>
@@ -179,7 +180,7 @@ A3 extends ISerializable,
 A4 extends ISerializable,
 >(
     types: [ArgumentType, ArgumentType, ArgumentType, ArgumentType],
-    op: (expressionEvaluator: IInternalEvaluator) => (a1: A1, a2: A2, a3: A3, a4: A4) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (a1: A1, a2: A2, a3: A3, a4: A4) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(types, expressionEvaluator =>
@@ -188,7 +189,7 @@ addInvalidHandling = true,
   }
 
   public onTerm1<T extends Term>(
-    op: (expressionEvaluator: IInternalEvaluator) => (term: T) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (term: T) => TermOrError,
     // TODO: next major change can change default to true
     addInvalidHandling = false,
   ): Builder {
@@ -200,7 +201,7 @@ addInvalidHandling = true,
   }
 
   public onTerm3(
-    op: (expressionEvaluator: IInternalEvaluator) => (t1: Term, t2: Term, t3: Term) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (t1: Term, t2: Term, t3: Term) => TermOrError,
     addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -210,13 +211,13 @@ addInvalidHandling = true,
     );
   }
 
-  public onQuad1(op: (expressionEvaluator: IInternalEvaluator) => (term: Term & Quad) => Term): Builder {
+  public onQuad1(op: (expressionEvaluator: IInternalEvaluator) => (term: Term & Quad) => TermOrError): Builder {
     return this.set([ 'quad' ], expressionEvaluator => ([ term ]: [Term & Quad]) => op(expressionEvaluator)(term));
   }
 
   public onLiteral1<T extends ISerializable>(
     op: (expressionEvaluator: IInternalEvaluator) =>
-    (lit: E.Literal<T>) => Term,
+    (lit: E.Literal<T>) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -227,7 +228,7 @@ addInvalidHandling = true,
   }
 
   public onBoolean1(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.BooleanLiteral) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.BooleanLiteral) => TermOrError,
     addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -238,7 +239,7 @@ addInvalidHandling = true,
   }
 
   public onBoolean1Typed(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: boolean) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: boolean) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -249,7 +250,7 @@ addInvalidHandling = true,
   }
 
   public onString1(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.Literal<string>) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.Literal<string>) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -260,7 +261,7 @@ addInvalidHandling = true,
   }
 
   public onString1Typed(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: string) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: string) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -271,7 +272,7 @@ addInvalidHandling = true,
   }
 
   public onLangString1(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.LangStringLiteral) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.LangStringLiteral) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -282,7 +283,7 @@ addInvalidHandling = true,
   }
 
   public onDirLangString1(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.DirLangStringLiteral) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.DirLangStringLiteral) => TermOrError,
     addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -293,7 +294,7 @@ addInvalidHandling = true,
   }
 
   public onStringly1(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.Literal<string>) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: E.Literal<string>) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -304,7 +305,7 @@ addInvalidHandling = true,
   }
 
   public onStringly1Typed(
-    op: (expressionEvaluator: IInternalEvaluator) => (lit: string) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (lit: string) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -315,39 +316,42 @@ addInvalidHandling = true,
   }
 
   /**
-   * https://www.w3.org/TR/sparql12-query/#dfn-argument-compatible
+   * Check if two string literals are argument compatible: https://www.w3.org/TR/sparql12-query/#dfn-argument-compatible
+   * @param litA The first literal.
+   * @param litB The second literal.
+   * @return The error if the literals are incompatible, or undefined otherwise.
    */
   public verifyCompatibility(
     litA: E.Literal<string> | E.LangStringLiteral | E.DirLangStringLiteral,
     litB: E.Literal<string> | E.LangStringLiteral | E.DirLangStringLiteral,
-  ): void {
+  ): IncompatibleLanguageOperation | undefined {
     // The fact that it is stringly means that it is either xsd:string or a subType, or it is langDirStr or LanStr
     const typeA = litA.dataType;
     const typeB = litB.dataType;
     if (typeA === TypeURL.RDF_DIR_LANG_STRING) {
       if (typeB === TypeURL.RDF_LANG_STRING) {
-        throw new IncompatibleLanguageOperation(litA, litB);
+        return new IncompatibleLanguageOperation(litA, litB);
       }
       if (typeB === TypeURL.RDF_DIR_LANG_STRING &&
           !(litA.language === litB.language && litA.direction === litB.direction)) {
-        throw new IncompatibleLanguageOperation(litA, litB);
+        return new IncompatibleLanguageOperation(litA, litB);
       }
     } else if (typeA === TypeURL.RDF_LANG_STRING) {
       if (typeB === TypeURL.RDF_DIR_LANG_STRING) {
-        throw new IncompatibleLanguageOperation(litA, litB);
+        return new IncompatibleLanguageOperation(litA, litB);
       }
       if (typeB === TypeURL.RDF_LANG_STRING && litA.language !== litB.language) {
-        throw new IncompatibleLanguageOperation(litA, litB);
+        return new IncompatibleLanguageOperation(litA, litB);
       }
     }
     // We now know A is an xsd:string derived
     if (typeA === TypeURL.XSD_STRING && (typeB === TypeURL.RDF_DIR_LANG_STRING || typeB === TypeURL.RDF_LANG_STRING)) {
-      throw new IncompatibleLanguageOperation(litA, litB);
+      return new IncompatibleLanguageOperation(litA, litB);
     }
   }
 
   public onCompatibleStringly2(
-    op: (expressionEvaluator: IInternalEvaluator) => (litA: E.Literal<string>, litB: E.Literal<string>) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (litA: E.Literal<string>, litB: E.Literal<string>) => TermOrError,
     addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -355,16 +359,13 @@ addInvalidHandling = true,
       expressionEvaluator => ([ litA, litB ]: [
           E.Literal<string> | E.LangStringLiteral | E.DirLangStringLiteral,
           E.Literal<string> | E.LangStringLiteral | E.DirLangStringLiteral,
-      ]) => {
-        this.verifyCompatibility(litA, litB);
-        return op(expressionEvaluator)(litA, litB);
-      },
+      ]) => this.verifyCompatibility(litA, litB) ?? op(expressionEvaluator)(litA, litB),
       addInvalidHandling,
     );
   }
 
   public onCompatibleStringly2Typed(
-    op: (expressionEvaluator: IInternalEvaluator) => (litA: string, litB: string) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (litA: string, litB: string) => TermOrError,
     addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -372,16 +373,13 @@ addInvalidHandling = true,
       expressionEvaluator => ([ litA, litB ]: [
         E.Literal<string> | E.LangStringLiteral | E.DirLangStringLiteral,
         E.Literal<string> | E.LangStringLiteral | E.DirLangStringLiteral,
-      ]) => {
-        this.verifyCompatibility(litA, litB);
-        return op(expressionEvaluator)(litA.typedValue, litB.typedValue);
-      },
+      ]) => this.verifyCompatibility(litA, litB) ?? op(expressionEvaluator)(litA.typedValue, litB.typedValue),
       addInvalidHandling,
     );
   }
 
   public onNumeric1(
-    op: (expressionEvaluator: IInternalEvaluator) => (val: E.NumericLiteral) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (val: E.NumericLiteral) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this.set(
@@ -392,7 +390,7 @@ addInvalidHandling = true,
   }
 
   public onDateTime1(
-    op: (expressionEvaluator: IInternalEvaluator) => (date: E.DateTimeLiteral) => Term,
+    op: (expressionEvaluator: IInternalEvaluator) => (date: E.DateTimeLiteral) => TermOrError,
 addInvalidHandling = true,
   ): Builder {
     return this
@@ -493,14 +491,7 @@ export function negateBooleanLiteral(value: TermExpression | ExpressionError): E
  * @return The effective boolean value, or the expression error, which includes the term having no such value.
  */
 export function effectiveBooleanValue(term: TermExpression | ExpressionError): boolean | ExpressionError {
-  if (isExpressionError(term)) {
-    return term;
-  }
-  try {
-    return term.coerceEBV();
-  } catch (error: unknown) {
-    return rethrowUnlessExpressionError(error);
-  }
+  return isExpressionError(term) ? term : term.coerceEBV();
 }
 
 export function integer(num: number): E.IntegerLiteral {
@@ -543,29 +534,27 @@ export function expressionToVar(
 }
 
 /**
- * If any of the arguments is a non-lexical literal, an error is thrown or string comparison of their value is performed
- * depending on the value of the nonLexicalComparison option.
+ * If any of the arguments is a non-lexical literal, an error is returned or string comparison of their value is
+ * performed depending on the value of the nonLexicalComparison option.
  *
  * @param {IInternalEvaluator} exprEval - The expression evaluator.
  * @param {Literal<ISerializable>} left - The left operand.
  * @param {Literal<ISerializable>} right - The right operand.
  *
- * @returns {undefined | -1 | 0 | 1}
+ * @returns {undefined | -1 | 0 | 1 | Err.InvalidLexicalForm}
  * If there are no non-lexical arguments, undefined is returned. This tells the caller to handle the rest, it's safe.
- * If there is a non-lexical argument and nonLexicalComparison is true, it returns the result of the string comparison.
- * @throws {Err.InvalidLexicalForm}
+ * If there is a non-lexical argument and nonLexicalComparison is true, it returns the result of the string comparison,
+ * and otherwise an {@link Err.InvalidLexicalForm} error.
  */
 export function nonLexicalComparisonHandler(
   exprEval: IInternalEvaluator,
   left: Literal<ISerializable>,
   right: Literal<ISerializable>,
-): undefined | -1 | 0 | 1 {
+): undefined | -1 | 0 | 1 | Err.InvalidLexicalForm {
   const nonLexical = [ left, right ].find(arg => arg instanceof NonLexicalLiteral);
   if (nonLexical) {
     if (!exprEval.context.get(KeysExpressionEvaluator.nonLexicalComparison)) {
-      throw new Err.InvalidLexicalForm(
-        nonLexical.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)),
-      );
+      return new Err.InvalidLexicalForm(nonLexical.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)));
     }
     return left.str() === right.str() ? 0 : (left.str() < right.str() ? -1 : 1);
   }

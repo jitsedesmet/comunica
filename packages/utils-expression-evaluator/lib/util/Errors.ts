@@ -40,6 +40,16 @@ export function throwIfExpressionError<T>(value: T | ExpressionError): T {
 }
 
 /**
+ * Apply a function to a value, unless the value is an {@link ExpressionError}, which is propagated instead.
+ * @param value A value that may be an expression error.
+ * @param map The function to apply to the value.
+ * @return The result of the function, or the expression error.
+ */
+export function mapUnlessExpressionError<T, R>(value: T | ExpressionError, map: (value: T) => R): R | ExpressionError {
+  return isExpressionError(value) ? value : map(value);
+}
+
+/**
  * Get the given values if none of them is an {@link ExpressionError},
  * as functions propagate the errors of their arguments.
  * @param values The values, such as the evaluated arguments of a function.

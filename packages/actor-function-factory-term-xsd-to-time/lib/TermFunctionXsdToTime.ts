@@ -5,6 +5,7 @@ import type {
 } from '@comunica/utils-expression-evaluator';
 import {
   declare,
+  mapUnlessExpressionError,
   parseTime,
   TimeLiteral,
   TypeURL,
@@ -19,7 +20,8 @@ export class TermFunctionXsdToTime extends TermFunctionBase {
         .onUnary(TypeURL.XSD_TIME, () => (val: TimeLiteral) => new TimeLiteral(val.typedValue, val.strValue))
         .onUnary(TypeURL.XSD_DATE_TIME, () => (val: DateTimeLiteral) =>
           new TimeLiteral(val.typedValue))
-        .onStringly1(() => (val: TermExpression) => new TimeLiteral(parseTime(val.str())))
+        .onStringly1(() => (val: TermExpression) =>
+          mapUnlessExpressionError(parseTime(val.str()), time => new TimeLiteral(time)))
         .collect(),
     });
   }

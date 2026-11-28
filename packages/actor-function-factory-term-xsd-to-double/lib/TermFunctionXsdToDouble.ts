@@ -22,7 +22,7 @@ export class TermFunctionXsdToDouble extends TermFunctionBase {
         .onUnary(TypeURL.XSD_STRING, () => (val: Term) => {
           const result = parseXSDFloat(val.str());
           if (result === undefined) {
-            throw new CastError(val, TypeURL.XSD_DOUBLE);
+            return new CastError(val, TypeURL.XSD_DOUBLE);
           }
           return double(result);
         }, false)

@@ -56,9 +56,9 @@ describe('util/parsing', () => {
       });
     });
 
-    it('should reject dateTimes with an invalid date', () => {
-      expect(() => parseDateTime('2010-13-21T11:28:01Z'))
-        .toThrow('Failed to parse "2010-13-21T11:28:01Z" as dateTime.');
+    it('should return an error for dateTimes with an invalid date', () => {
+      expect((<Error> parseDateTime('2010-13-21T11:28:01Z')).message)
+        .toBe('Failed to parse "2010-13-21T11:28:01Z" as dateTime.');
     });
   });
 });

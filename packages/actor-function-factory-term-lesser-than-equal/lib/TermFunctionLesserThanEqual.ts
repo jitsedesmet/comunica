@@ -6,6 +6,7 @@ import type {
 import {
   bool,
   declare,
+  mapUnlessExpressionError,
   negateBooleanLiteral,
   nonLexicalComparisonHandler,
   SparqlOperator,
@@ -29,9 +30,9 @@ export class TermFunctionLesserThanEqual extends TermFunctionBase {
         .set(
           [ TypeAlias.SPARQL_NUMERIC, TypeAlias.SPARQL_NUMERIC ],
           exprEval => ([ left, right ]: NumericLiteral[]) => {
-            const nonLexicalCompare = nonLexicalComparisonHandler(exprEval, left, right);
-            if (nonLexicalCompare !== undefined) {
-              return bool(nonLexicalCompare !== 1);
+            const nonLexicalOrder = nonLexicalComparisonHandler(exprEval, left, right);
+            if (nonLexicalOrder !== undefined) {
+              return mapUnlessExpressionError(nonLexicalOrder, order => bool(order !== 1));
             }
 
             return bool(left.typedValue < right.typedValue || left.typedValue === right.typedValue);

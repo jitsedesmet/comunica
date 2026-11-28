@@ -15,7 +15,8 @@ export class TermFunctionStr extends TermFunctionBase {
       arity: 1,
       operator: SparqlOperator.STR,
       overloads: declare(SparqlOperator.STR)
-        .onTerm1(() => term => string(term.str()))
+        .set([ 'literal' ], () => ([ literal ]) => string(literal.str()), false)
+        .set([ 'namedNode' ], () => ([ namedNode ]) => string(namedNode.str()), false)
         .collect(),
     });
   }

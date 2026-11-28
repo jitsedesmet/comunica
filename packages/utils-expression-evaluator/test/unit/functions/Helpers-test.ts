@@ -105,15 +105,14 @@ describe('The function helper file', () => {
     });
 
     describe('with non-lexical operands', () => {
-      it('throw when nonLexicalComparison is false', async() => {
+      it('return an error when nonLexicalComparison is false', async() => {
         const exprEval = await getExpressionEvaluator();
-        expect(() => nonLexicalComparisonHandler(exprEval, nonLexicalOperand, integer(0)))
-          .toThrow('Invalid lexical form');
+        expect(nonLexicalComparisonHandler(exprEval, nonLexicalOperand, integer(0))).toBeInstanceOf(InvalidLexicalForm);
       });
 
       it('return comparison result when nonLexicalComparison is true', async() => {
         const exprEval = await getExpressionEvaluator(true);
-        expect(() => nonLexicalComparisonHandler(exprEval, nonLexicalOperand, integer(0))).not.toThrow();
+        expect(nonLexicalComparisonHandler(exprEval, nonLexicalOperand, integer(0))).toBe(1);
       });
     });
 
@@ -152,7 +151,7 @@ describe('The function helper file', () => {
       expect(effectiveBooleanValue(error)).toBe(error);
     });
 
-    it('rethrows other errors', () => {
+    it('does not catch errors that coercion throws', () => {
       const term = new NamedNode('ex:a');
       jest.spyOn(term, 'coerceEBV').mockImplementation(() => {
         throw new Error('pear');
