@@ -130,6 +130,15 @@ describe('should be able to handle EXIST filters', () => {
       await expect(evaluator.evaluateAsEBV(BF.bindings())).resolves.toBe(false);
     });
 
+    it('returns expression errors that the resolver returns', async() => {
+      const error = new ExpressionError('Resolver expression error');
+      existenceResolver.mockResolvedValue(error);
+      const expr = factory.createExistenceExpression(false, factory.createBgp([]));
+
+      const evaluator = await evaluatorFactory.run({ context, algExpr: expr }, undefined);
+      await expect(evaluator.evaluateAsEBV(BF.bindings())).resolves.toBe(error);
+    });
+
     it('returns expression errors thrown by the resolver', async() => {
       const error = new ExpressionError('Resolver expression error');
       existenceResolver.mockRejectedValue(error);

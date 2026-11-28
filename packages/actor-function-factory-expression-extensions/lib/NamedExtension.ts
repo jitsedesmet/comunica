@@ -4,6 +4,7 @@ import type { AsyncExtensionFunction, ExpressionError, IEvalContext, TermExpress
 import {
   ExtensionFunctionError,
   isExpressionError,
+  mapUnlessExpressionError,
   TermTransformer,
   valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
@@ -25,11 +26,11 @@ export class NamedExtension extends ExpressionFunctionBase {
           return evaluatedArgs;
         }
         try {
-          return new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
-            .transformRDFTermUnsafe(
-              await functionDefinition(evaluatedArgs.map(term =>
-                term.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)))),
-            );
+          const result = await functionDefinition(evaluatedArgs.map(term =>
+            term.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory))));
+          return mapUnlessExpressionError(result, term =>
+            new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
+              .transformRDFTermUnsafe(term));
         } catch (error: unknown) {
           throw new ExtensionFunctionError(this.operator, error);
         }

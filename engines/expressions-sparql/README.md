@@ -200,10 +200,12 @@ const evaluator = await engine.createEvaluator(expression, new ActionContext({
 }));
 ```
 
-A resolver may throw an `ExpressionError` (from `@comunica/types`) to mark the failure as a
+A resolver may return an `ExpressionError` (from `@comunica/types`) to mark the failure as a
 SPARQL error rather than a programmer error, which the evaluator then returns instead of rejecting.
 This engine evaluates no `FILTER` of its own, so acting on that distinction is up to the caller,
 through `isExpressionError`.
+Extension functions in `KeysInitQuery.extensionFunctions` can return an `ExpressionError` in the same way,
+while errors they throw reject the evaluation.
 
 ### Limitations
 

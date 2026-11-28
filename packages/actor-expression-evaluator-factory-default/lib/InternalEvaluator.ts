@@ -38,7 +38,8 @@ export class InternalEvaluator {
   }
 
   /**
-   * Evaluate the given expression, returning instead of throwing the expression errors that functions throw.
+   * Evaluate the given expression.
+   * Expression errors thrown by functions or existence resolvers that do not return them yet are returned instead.
    * @param expr The expression to evaluate.
    * @param mapping The bindings to evaluate against.
    * @return The evaluated term, or the error of the expression.
@@ -90,11 +91,14 @@ export class InternalEvaluator {
     });
   }
 
-  private async evalExistence(expr: ExistenceExpression, mapping: RDF.Bindings): Promise<Eval.Term> {
+  private async evalExistence(expr: ExistenceExpression, mapping: RDF.Bindings): Promise<Eval.Term | ExpressionError> {
     // A resolver takes over the whole expression, including its `not` flag, so nothing is materialized here.
     const existenceResolver = this.context.get(KeysExpressionEvaluator.existenceResolver);
     if (existenceResolver) {
-      return new Eval.BooleanLiteral(await existenceResolver(expr.expression, mapping));
+      return Eval.mapUnlessExpressionError(
+        await existenceResolver(expr.expression, mapping),
+        exists => new Eval.BooleanLiteral(exists),
+      );
     }
 
     const dataFactory: ComunicaDataFactory = this.context.getSafe(KeysInitQuery.dataFactory);

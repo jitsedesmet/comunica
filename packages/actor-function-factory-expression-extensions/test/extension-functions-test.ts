@@ -1,7 +1,13 @@
 import { KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext } from '@comunica/core';
 import type { AsyncExtensionFunctionCreator } from '@comunica/types';
+import { ExpressionError } from '@comunica/types';
+import { AlgebraFactory } from '@comunica/utils-algebra';
+import { BindingsFactory } from '@comunica/utils-bindings-factory';
 import {
+  createFuncMediator,
+  getMockEEActionContext,
+  getMockEEFactory,
   runFuncTestTable,
   bool,
   compactTermString,
@@ -33,6 +39,9 @@ describe('extension functions:', () => {
         return async(_: RDF.Term[]) => {
           throw new Error('error');
         };
+      }
+      if (functionNamedNode.value === 'https://example.org/functions#sparql-error') {
+        return async(_: RDF.Term[]) => new ExpressionError('sparql error');
       }
     };
 
@@ -126,6 +135,25 @@ describe('extension functions:', () => {
         errorTable: `
           3i = 'Error thrown in https://example.org/functions#bad'
           `,
+      });
+    });
+
+    describe('returns the expression error of an implementation', () => {
+      it('as the result of the evaluation', async() => {
+        const AF = new AlgebraFactory(DF);
+        const evaluator = await getMockEEFactory({
+          mediatorFunctionFactory: createFuncMediator([
+            args => new ActorFunctionFactoryExpressionExtensions(args),
+          ], {}),
+        }).run({
+          algExpr: AF.createNamedExpression(DF.namedNode('https://example.org/functions#sparql-error'), []),
+          context: getMockEEActionContext(new ActionContext({
+            [KeysInitQuery.extensionFunctionCreator.name]: extensionFunctions,
+          })),
+        }, undefined);
+        const result = await evaluator.evaluate(new BindingsFactory(DF).bindings());
+        expect(result).toBeInstanceOf(ExpressionError);
+        expect((<ExpressionError> result).message).toBe('sparql error');
       });
     });
 

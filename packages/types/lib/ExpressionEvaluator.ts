@@ -39,7 +39,12 @@ export interface IYearMonthDurationRepresentation {
 
 export type IDurationRepresentation = IYearMonthDurationRepresentation & IDayTimeDurationRepresentation;
 export type IDateTimeRepresentation = IDateRepresentation & ITimeRepresentation;
-export type AsyncExtensionFunction = (args: RDF.Term[]) => Promise<RDF.Term>;
+/**
+ * The implementation of an extension function.
+ * Return an {@link ExpressionError} to have the function call treated as a SPARQL error, for example so that `FILTER`
+ * drops the bindings, while thrown errors are reported as an `ExtensionFunctionError` that fails the query.
+ */
+export type AsyncExtensionFunction = (args: RDF.Term[]) => Promise<RDF.Term | ExpressionError>;
 export type AsyncExtensionFunctionCreator = (functionNamedNode: RDF.NamedNode) =>
 Promise<AsyncExtensionFunction | undefined>;
 
@@ -77,13 +82,13 @@ export type ExtensionAggregatorCreator = (aggregateNamedNode: RDF.NamedNode) => 
  * The resolver receives the expression as it appears in the algebra, so it is responsible for both
  * materializing `expression.input` against the bindings (see `materializeOperation` in
  * `@comunica/utils-query-operation`) and for applying `expression.not`.
- * Throw an {@link ExpressionError} to have the failure treated as a SPARQL error, for example so that
+ * Return an {@link ExpressionError} to have the failure treated as a SPARQL error, for example so that
  * `FILTER` drops the bindings instead of failing the query.
  */
 export type ExistenceResolver = (
   expression: Algebra.ExistenceExpression,
   mapping: RDF.Bindings,
-) => Promise<boolean>;
+) => Promise<boolean | ExpressionError>;
 
 /**
  * The key 'term' is not included in these keys. Something that is just a term will map to number 0.
