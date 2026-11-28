@@ -142,12 +142,6 @@ export class TermTransformer implements ITermTransformer {
   }
 
   /**
-   * Create a literal for a value that is not in the lexical space of its datatype.
-   * @param lit The RDF literal with an invalid lexical form.
-   * @param dataType The datatype of the literal.
-   * @return The non-lexical literal.
-   */
-  /**
    * Create the literal of a parsed lexical form, or a non-lexical literal if the lexical form cannot be parsed.
    * @param lit The RDF literal.
    * @param dataType The datatype of the literal.
@@ -167,6 +161,12 @@ export class TermTransformer implements ITermTransformer {
       create(<Exclude<T, ExpressionError>> parsed);
   }
 
+  /**
+   * Create a literal for a value that is not in the lexical space of its datatype.
+   * @param lit The RDF literal with an invalid lexical form.
+   * @param dataType The datatype of the literal.
+   * @return The non-lexical literal.
+   */
   private createNonLexicalLiteral(lit: RDF.Literal, dataType: string): E.NonLexicalLiteral {
     return new E.NonLexicalLiteral(undefined, dataType, this.superTypeProvider, lit.value);
   }
