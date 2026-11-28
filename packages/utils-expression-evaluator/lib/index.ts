@@ -39,6 +39,7 @@ export {
   UnboundVariableError,
   CastError,
   ExtensionFunctionError,
+  UnexpectedError,
   callExtensionFunction,
   tryOrExpressionError,
   InvalidLexicalForm,

@@ -328,12 +328,13 @@ describe('the paths that short-circuit the lesser-than operator', () => {
     }
   });
 
-  it('orders terms that the operator cannot compare as equal', () => {
+  it('throws for terms that the operator cannot compare', () => {
     const evaluator = new TermComparatorExpressionEvaluator(
       getMockInternalEvaluator(),
       new TermFunctionEquality(),
       <any> { applyOnTerms: () => new Eval.ExpressionError('incomparable') },
     );
-    expect(evaluator.orderTypes(DF.literal('a'), DF.literal('b'))).toBe(0);
+    expect(() => evaluator.orderTypes(DF.literal('a'), DF.literal('b')))
+      .toThrow('The terms cannot be compared: incomparable');
   });
 });
