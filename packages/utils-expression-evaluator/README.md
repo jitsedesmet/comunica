@@ -30,8 +30,11 @@ $ yarn add @comunica/utils-expression-evaluator
   that resolves the implementation matching the argument types.
 * The type system: `TypeURL`, `TypeAlias`, `KnownLiteralTypes`, `isSubTypeOf` and `typedLiteral`.
 * The operator names known to Comunica: `SparqlOperator`, `NamedOperator`, `KnownOperator` and `GeneralOperator`.
-* `ExpressionError` and its subclasses, together with `isExpressionError` to recognize them.
+* `ExpressionError` (from `@comunica/types`) and its subclasses, together with `isExpressionError` to recognize them.
   These are the errors that are expected during evaluation, and that `FILTER` and `ORDER BY` respond to differently.
+  Evaluators return them as values rather than throwing them, while function implementations may do either:
+  `rethrowUnlessExpressionError`, `throwIfExpressionError`, `valuesOrExpressionError`, `effectiveBooleanValue`
+  and `negateBooleanLiteral` convert between both, and propagate errors of arguments.
 * Lexical form parsers and date arithmetic: `parseDateTime`, `parseDuration`, `toUTCDate`,
   `addDurationToDateTime`, ...
 * `prepareEvaluatorActionContext`: derives the context entries an evaluator needs from the ones it was given.
@@ -41,6 +44,10 @@ $ yarn add @comunica/utils-expression-evaluator
 SPARQL algebra expressions are transformed into the internal representation of this package by the
 [`AlgebraTransformer`](../actor-expression-evaluator-factory-default/lib/AlgebraTransformer.ts),
 after which the evaluator recursively evaluates them.
+An `ExpressionError` thrown by a function implementation becomes a returned value where the
+[`InternalEvaluator`](../actor-expression-evaluator-factory-default/lib/InternalEvaluator.ts) applies a function,
+and where a function on terms (`TermFunctionBase.applyOnTerms`) applies its overload,
+so these errors only cost a throw on the paths that still throw them.
 
 Tests for functions built on these utilities are written as test tables;
 see [`@comunica/utils-jest`](../utils-jest/README.md#expression-evaluation-test-tables).

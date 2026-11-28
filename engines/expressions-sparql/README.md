@@ -55,6 +55,20 @@ const term = await evaluator.evaluate(BF.fromRecord({ o: DF.literal('Ceci n\'est
 const ebv = await evaluator.evaluateAsEBV(BF.fromRecord({ o: DF.literal('This is not a pipe', 'en') }));
 ```
 
+SPARQL errors, such as an unbound variable or arguments of the wrong type, are not thrown,
+but returned as an `ExpressionError` (from `@comunica/types`), which `isExpressionError` recognizes.
+Other errors, such as programming errors, are still rejected:
+
+```typescript
+import { isExpressionError } from '@comunica/utils-expression-evaluator';
+
+const result = await evaluator.evaluate(BF.bindings());
+if (isExpressionError(result)) {
+  // For example, `FILTER` drops these bindings, and `BIND` leaves its variable unbound
+  console.warn(result.message);
+}
+```
+
 Next to `createOperatorExpression` and `createTermExpression`, the factory offers `createNamedExpression`
 for calls of a function IRI such as `xsd:integer(?age)`, `createAggregateExpression` for aggregates,
 and `createExistenceExpression` for `EXISTS`.
@@ -186,9 +200,10 @@ const evaluator = await engine.createEvaluator(expression, new ActionContext({
 }));
 ```
 
-A resolver may throw an `ExpressionError` (from `@comunica/utils-expression-evaluator`) to mark the failure as a
-SPARQL error rather than a programmer error. This engine evaluates no `FILTER` of its own, so acting on that
-distinction is up to the caller, through `isExpressionError`.
+A resolver may throw an `ExpressionError` (from `@comunica/types`) to mark the failure as a
+SPARQL error rather than a programmer error, which the evaluator then returns instead of rejecting.
+This engine evaluates no `FILTER` of its own, so acting on that distinction is up to the caller,
+through `isExpressionError`.
 
 ### Limitations
 
