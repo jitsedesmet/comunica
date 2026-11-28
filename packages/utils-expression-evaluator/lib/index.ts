@@ -19,6 +19,9 @@ export {
   expressionToVar,
   Builder,
   nonLexicalComparisonHandler,
+  nonLexicalArgumentError,
+  nonLexicalComparisonError,
+  compareLiterals,
 } from './functions/Helpers';
 export {
   ExpressionError,

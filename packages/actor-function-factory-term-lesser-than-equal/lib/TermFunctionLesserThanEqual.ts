@@ -4,11 +4,9 @@ import type {
   NumericLiteral,
 } from '@comunica/utils-expression-evaluator';
 import {
-  bool,
+  compareLiterals,
   declare,
-  mapUnlessExpressionError,
   negateBooleanLiteral,
-  nonLexicalComparisonHandler,
   SparqlOperator,
   TypeAlias,
 } from '@comunica/utils-expression-evaluator';
@@ -29,14 +27,12 @@ export class TermFunctionLesserThanEqual extends TermFunctionBase {
         // But !(Nan < NaN) would return true, which is incorrect
         .set(
           [ TypeAlias.SPARQL_NUMERIC, TypeAlias.SPARQL_NUMERIC ],
-          exprEval => ([ left, right ]: NumericLiteral[]) => {
-            const nonLexicalOrder = nonLexicalComparisonHandler(exprEval, left, right);
-            if (nonLexicalOrder !== undefined) {
-              return mapUnlessExpressionError(nonLexicalOrder, order => bool(order !== 1));
-            }
-
-            return bool(left.typedValue < right.typedValue || left.typedValue === right.typedValue);
-          },
+          exprEval => (literals: [NumericLiteral, NumericLiteral]) => compareLiterals(
+            exprEval,
+            literals,
+            ([ left, right ]) => left.typedValue < right.typedValue || left.typedValue === right.typedValue,
+            order => order !== 1,
+          ),
           false,
         )
         .set([ 'term', 'term' ], exprEval => ([ left, right ]) =>
