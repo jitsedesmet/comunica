@@ -1,7 +1,7 @@
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext } from '@comunica/core';
 import { ExpressionError, InvalidArgumentTypes } from '@comunica/utils-expression-evaluator';
-import { TermFunctionBase } from '../lib/implementation/Core';
+import { ExpressionFunctionBase, TermFunctionBase } from '../lib/implementation/Core';
 
 describe('TermFunctionBase', () => {
   const term1: any = { expressionType: 'term', value: 1 };
@@ -39,6 +39,37 @@ describe('TermFunctionBase', () => {
     it('should return undefined if an argument cannot be evaluated directly', () => {
       const exprEval: any = { context, evaluateDirectly: jest.fn(arg => arg === operator ? undefined : arg) };
       expect(TermFunctionBase.evaluateArgumentsDirectly([ term1, operator ], exprEval, <any> {})).toBeUndefined();
+    });
+
+    it('should return the first error without evaluating the next arguments', () => {
+      const error = new ExpressionError('unbound');
+      const exprEval: any = { context, evaluateDirectly: jest.fn(arg => arg === term1 ? error : arg) };
+      expect(TermFunctionBase.evaluateArgumentsDirectly([ term1, operator ], exprEval, <any> {})).toBe(error);
+      expect(exprEval.evaluateDirectly).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('evaluateArguments', () => {
+    it('should evaluate arguments directly if possible', async() => {
+      const exprEval: any = {
+        context,
+        evaluateDirectly: jest.fn(arg => arg),
+        evaluatorExpressionEvaluation: jest.fn(),
+      };
+      await expect(ExpressionFunctionBase.evaluateArguments([ term1, term2 ], exprEval, <any> {}))
+        .resolves.toEqual([ term1, term2 ]);
+      expect(exprEval.evaluatorExpressionEvaluation).not.toHaveBeenCalled();
+    });
+
+    it('should evaluate arguments asynchronously otherwise', async() => {
+      const error = new ExpressionError('first');
+      const exprEval: any = {
+        context,
+        evaluateDirectly: jest.fn(() => undefined),
+        evaluatorExpressionEvaluation: jest.fn(async arg => arg === operator ? error : arg),
+      };
+      await expect(ExpressionFunctionBase.evaluateArguments([ term1, operator ], exprEval, <any> {}))
+        .resolves.toBe(error);
     });
   });
 
@@ -85,14 +116,14 @@ describe('TermFunctionBase', () => {
       expect(concreteFunction).not.toHaveBeenCalled();
     });
 
-    it('should reject on other errors of arguments', async() => {
+    it('should reject on errors that evaluating arguments throws', async() => {
       const exprEval: any = {
         context,
         evaluateDirectly: jest.fn(() => {
-          throw new Error('unbound');
+          throw new Error('programming error');
         }),
       };
-      await expect(func.apply({ args: [ term1 ], exprEval, mapping: <any> {}})).rejects.toThrow('unbound');
+      await expect(func.apply({ args: [ term1 ], exprEval, mapping: <any> {}})).rejects.toThrow('programming error');
     });
   });
 
@@ -106,19 +137,6 @@ describe('TermFunctionBase', () => {
     it('should return an error if no overload accepts the arguments', () => {
       (<any> func).overloads.search.mockReturnValue(undefined);
       expect(func.applyOnTerms([ term1 ], <any> { context })).toBeInstanceOf(InvalidArgumentTypes);
-    });
-
-    it('should return expression errors that the overload returns', () => {
-      const error = new ExpressionError('apple');
-      concreteFunction.mockReturnValue(() => error);
-      expect(func.applyOnTerms([ term1 ], <any> { context })).toBe(error);
-    });
-
-    it('should not catch errors that the overload throws', () => {
-      concreteFunction.mockReturnValue(() => {
-        throw new Error('pear');
-      });
-      expect(() => func.applyOnTerms([ term1 ], <any> { context })).toThrow('pear');
     });
   });
 });

@@ -21,24 +21,27 @@ export class ExpressionFunctionIn extends ExpressionFunctionBase {
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.IN,
       apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const [ leftExpr, ...remaining ] = args;
-        const left = await exprEval.evaluatorExpressionEvaluation(leftExpr, mapping);
-        if (isExpressionError(left)) {
-          return left;
+        const needle = exprEval.evaluateDirectly?.(args[0], mapping) ??
+          await exprEval.evaluatorExpressionEvaluation(args[0], mapping);
+        if (isExpressionError(needle)) {
+          return needle;
         }
-        const results: (ExpressionError | false)[] = [];
-        for (const expression of remaining) {
-          const next = await exprEval.evaluatorExpressionEvaluation(expression, mapping);
-          const equal = isExpressionError(next) ? next : this.equalityFunction.applyOnTerms([ left, next ], exprEval);
+        // The result of comparing to each item, which is only kept once an item errors
+        let results: (ExpressionError | false)[] | undefined;
+        for (let index = 1; index < args.length; index++) {
+          const item = exprEval.evaluateDirectly?.(args[index], mapping) ??
+            await exprEval.evaluatorExpressionEvaluation(args[index], mapping);
+          const equal = isExpressionError(item) ? item : this.equalityFunction.applyOnTerms([ needle, item ], exprEval);
           if (isExpressionError(equal)) {
+            results ??= Array.from({ length: index - 1 }, () => false);
             results.push(equal);
           } else if ((<BooleanLiteral> equal).typedValue) {
             return bool(true);
           } else {
-            results.push(false);
+            results?.push(false);
           }
         }
-        return results.every(result => !result) ? bool(false) : new InError(results);
+        return results ? new InError(results) : bool(false);
       },
     });
   }

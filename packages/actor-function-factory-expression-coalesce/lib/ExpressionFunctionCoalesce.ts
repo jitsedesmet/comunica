@@ -16,15 +16,17 @@ export class ExpressionFunctionCoalesce extends ExpressionFunctionBase {
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.COALESCE,
       apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const errors: ExpressionError[] = [];
+        let errors: ExpressionError[] | undefined;
         for (const expr of args) {
-          const result = await exprEval.evaluatorExpressionEvaluation(expr, mapping);
+          const result = exprEval.evaluateDirectly?.(expr, mapping) ??
+            await exprEval.evaluatorExpressionEvaluation(expr, mapping);
           if (!isExpressionError(result)) {
             return result;
           }
+          errors ??= [];
           errors.push(result);
         }
-        return new CoalesceError(errors);
+        return new CoalesceError(errors ?? []);
       },
     });
   }

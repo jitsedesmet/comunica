@@ -1,11 +1,9 @@
-import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
-import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
+import { ExpressionFunctionBase, TermFunctionBase } from '@comunica/bus-function-factory';
 import type { Expression, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import { BlankNodeBindingsScoped } from '@comunica/utils-data-factory';
 import {
   BlankNode,
   declare,
-  InvalidArgumentTypes,
   isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
@@ -16,9 +14,14 @@ import {
  */
 export class ExpressionFunctionBnode extends ExpressionFunctionBase {
   /**
-   * This OverloadTree with the constant function will handle both type promotion and subtype-substitution
+   * Accepts a single string literal, with type promotion and subtype substitution,
+   * and returns it, or the error for other terms.
    */
-  private static readonly bnodeTree = declare(SparqlOperator.BNODE).onString1(() => arg => arg).collect();
+  private static readonly labelArgument = new TermFunctionBase({
+    arity: 1,
+    operator: SparqlOperator.BNODE,
+    overloads: declare(SparqlOperator.BNODE).onString1(() => arg => arg).collect(),
+  });
 
   /**
    * A counter that keeps track blank node generated through BNODE() SPARQL
@@ -30,34 +33,15 @@ export class ExpressionFunctionBnode extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.BNODE,
-      apply: async(context: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const { args, mapping, exprEval } = context;
-        const input = args.length === 1 ?
-          await exprEval.evaluatorExpressionEvaluation(args[0], mapping) :
-          undefined;
-        if (isExpressionError(input)) {
-          return input;
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
+        if (args.length === 0) {
+          return new BlankNode(new BlankNodeBindingsScoped(`BNODE_${ExpressionFunctionBnode.bnodeCounter++}`));
         }
-
-        let strInput: string | undefined;
-        if (input) {
-          const operation = ExpressionFunctionBnode.bnodeTree.search(
-            [ input ],
-            exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
-            exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
-          );
-          if (!operation) {
-            return new InvalidArgumentTypes(args, SparqlOperator.BNODE);
-          }
-          const label = operation(exprEval)([ input ]);
-          if (isExpressionError(label)) {
-            return label;
-          }
-          strInput = label.str();
-        }
-
-        const bnode = new BlankNodeBindingsScoped(strInput ?? `BNODE_${ExpressionFunctionBnode.bnodeCounter++}`);
-        return new BlankNode(bnode);
+        const terms = await ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
+        const label = isExpressionError(terms) ?
+          terms :
+          ExpressionFunctionBnode.labelArgument.applyOnTerms(terms, exprEval);
+        return isExpressionError(label) ? label : new BlankNode(new BlankNodeBindingsScoped(label.str()));
       },
     });
   }

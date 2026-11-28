@@ -1,48 +1,41 @@
-import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
-import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
+import { ExpressionFunctionBase, TermFunctionBase } from '@comunica/bus-function-factory';
 import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
-import type {
-  Literal,
-  OverloadTree,
-} from '@comunica/utils-expression-evaluator';
+import type { Literal } from '@comunica/utils-expression-evaluator';
 import {
   declare,
   dirLangString,
-  InvalidArgumentTypes,
   isExpressionError,
   langString,
   SparqlOperator,
   string,
-  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 /**
  * https://www.w3.org/TR/sparql11-query/#func-concat
  */
 export class ExpressionFunctionConcat extends ExpressionFunctionBase {
+  /**
+   * Accepts a single string literal, with type promotion and subtype substitution,
+   * and returns it, or the error for other terms.
+   */
+  private static readonly stringArgument = new TermFunctionBase({
+    arity: 1,
+    operator: SparqlOperator.CONCAT,
+    overloads: declare(SparqlOperator.CONCAT).onStringly1(() => expr => expr).collect(),
+  });
+
   public constructor() {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.CONCAT,
-      apply: async(context: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const { args, mapping, exprEval } = context;
-        const terms = valuesOrExpressionError(
-          await Promise.all(args.map(expr => exprEval.evaluatorExpressionEvaluation(expr, mapping))),
-        );
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
+        const terms = await ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
         if (isExpressionError(terms)) {
           return terms;
         }
         const lits: Literal<string>[] = [];
         for (const term of terms) {
-          const operation = ExpressionFunctionConcat.concatTree.search(
-            [ term ],
-            exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
-            exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
-          );
-          if (!operation) {
-            return new InvalidArgumentTypes(args, SparqlOperator.CONCAT);
-          }
-          const lit = operation(exprEval)([ term ]);
+          const lit = ExpressionFunctionConcat.stringArgument.applyOnTerms([ term ], exprEval);
           if (isExpressionError(lit)) {
             return lit;
           }
@@ -56,12 +49,6 @@ export class ExpressionFunctionConcat extends ExpressionFunctionBase {
       },
     });
   }
-
-  /**
-   * This OverloadTree with the constant function will handle both type promotion and subtype-substitution
-   */
-  private static readonly concatTree: OverloadTree = declare(SparqlOperator.CONCAT).onStringly1(() => expr => expr)
-    .collect();
 
   private static langAllEqual(lits: Literal<string>[]): boolean {
     return lits.length > 0 && lits.every(lit => lit.language === lits[0].language);

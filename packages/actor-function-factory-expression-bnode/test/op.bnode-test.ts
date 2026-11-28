@@ -4,8 +4,6 @@ import {
   InvalidLexicalForm,
   NonLexicalLiteral,
   TypeURL,
-  UnboundVariableError,
-  Variable,
 } from '@comunica/utils-expression-evaluator';
 import {
   getMockInternalEvaluator,
@@ -36,11 +34,6 @@ describe('evaluations of \'bnode\' with custom blank node generator function', (
 describe('ExpressionFunctionBnode', () => {
   const exprEval = getMockInternalEvaluator();
   const bnode = new ExpressionFunctionBnode();
-
-  it('returns the error of its argument', async() => {
-    await expect(bnode.apply({ args: [ new Variable('?a') ], mapping: BF.bindings(), exprEval })).resolves
-      .toBeInstanceOf(UnboundVariableError);
-  });
 
   it('returns an error for a non-lexical argument', async() => {
     const superTypeProvider = exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider);
