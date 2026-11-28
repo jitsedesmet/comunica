@@ -1,5 +1,6 @@
 import { DataFactory } from 'rdf-data-factory';
 import {
+  callExtensionFunction,
   CastError,
   CoalesceError,
   ExpressionError,
@@ -13,6 +14,7 @@ import {
   ParseError,
   RDFEqualTypeError,
   StringLiteral,
+  tryOrExpressionError,
   TypeURL,
   UnboundVariableError,
 } from '../../../lib';
@@ -58,6 +60,32 @@ describe('Errors', () => {
 
     it('with other input', () => {
       expect((new ExtensionFunctionError('test', 'error')).message).toBe('Error thrown in test');
+    });
+  });
+
+  describe('callExtensionFunction', () => {
+    it('should resolve to the result of the call', async() => {
+      await expect(callExtensionFunction('test', async() => 'result')).resolves.toBe('result');
+    });
+
+    it('should reject with an ExtensionFunctionError if the call throws', async() => {
+      await expect(callExtensionFunction('test', () => {
+        throw new Error('error');
+      })).rejects.toThrow(ExtensionFunctionError);
+    });
+  });
+
+  describe('tryOrExpressionError', () => {
+    it('should return the result of the call', () => {
+      expect(tryOrExpressionError(() => 'result')).toBe('result');
+    });
+
+    it('should return an expression error with the message of what the call throws', () => {
+      const result = tryOrExpressionError(() => {
+        throw new Error('error');
+      });
+      expect(result).toBeInstanceOf(ExpressionError);
+      expect(result.message).toBe('error');
     });
   });
 });

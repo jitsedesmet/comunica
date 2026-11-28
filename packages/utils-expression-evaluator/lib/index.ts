@@ -41,6 +41,8 @@ export {
   UnboundVariableError,
   CastError,
   ExtensionFunctionError,
+  callExtensionFunction,
+  tryOrExpressionError,
   InvalidLexicalForm,
   InvalidArity,
 } from './util/Errors';

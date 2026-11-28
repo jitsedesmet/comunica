@@ -11,6 +11,7 @@ import {
   SparqlOperator,
   TypeAlias,
   TypeURL,
+  tryOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 /**
@@ -94,11 +95,8 @@ export class TermFunctionRegex extends TermFunctionBase {
     if (cleanedFlags.includes('q')) {
       pattern = TermFunctionRegex.flagQ(pattern);
     }
-    try {
-      return new RegExp(pattern, `${cleanedFlags.replaceAll(/[qx]/gu, '')}${global ? 'g' : ''}`);
-    } catch (error: unknown) {
-      return new ExpressionError((<Error> error).message);
-    }
+    const jsFlags = `${cleanedFlags.replaceAll(/[qx]/gu, '')}${global ? 'g' : ''}`;
+    return tryOrExpressionError(() => new RegExp(pattern, jsFlags));
   }
 
   /**

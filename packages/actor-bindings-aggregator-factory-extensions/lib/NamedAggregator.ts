@@ -2,7 +2,7 @@ import { isSkippedByAggregates } from '@comunica/bus-bindings-aggregator-factory
 import type { ExpressionError, IBindingsAggregator, IExpressionEvaluator, IExtensionAggregator } from '@comunica/types';
 import { bindingsToString } from '@comunica/utils-bindings-factory';
 import {
-  ExtensionFunctionError,
+  callExtensionFunction,
   isExpressionError,
   valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
@@ -63,23 +63,14 @@ export class NamedAggregator implements IBindingsAggregator {
       }
       this.putArguments.add(key);
     }
-    try {
-      return await this.aggregator.put(args);
-    } catch (error: unknown) {
-      throw new ExtensionFunctionError(this.name, error);
-    }
+    return callExtensionFunction(this.name, () => this.aggregator.put(args));
   }
 
   public async result(): Promise<RDF.Term | undefined> {
     if (this.errorOccurred) {
       return undefined;
     }
-    let result: RDF.Term | undefined | ExpressionError;
-    try {
-      result = await this.aggregator.result();
-    } catch (error: unknown) {
-      throw new ExtensionFunctionError(this.name, error);
-    }
+    const result = await callExtensionFunction(this.name, () => this.aggregator.result());
     if (isExpressionError(result)) {
       this.logWarn(
         `Error occurred while computing the result of extension aggregate ${this.name}.`,

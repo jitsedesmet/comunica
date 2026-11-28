@@ -1,11 +1,12 @@
 import { TermFunctionBase } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IInternalEvaluator } from '@comunica/types';
+import type { ExpressionError } from '@comunica/utils-expression-evaluator';
 import {
   declare,
-  ExpressionError,
   NamedNode,
   SparqlOperator,
+  tryOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 import { resolve as resolveRelativeIri } from 'relative-to-absolute-iri';
 
@@ -31,10 +32,7 @@ export class TermFunctionIri extends TermFunctionBase {
    * @return The resolved IRI, or the error for a relative IRI that cannot be resolved.
    */
   private static resolve(iri: string, exprEval: IInternalEvaluator): NamedNode | ExpressionError {
-    try {
-      return new NamedNode(resolveRelativeIri(iri, exprEval.context.get(KeysInitQuery.baseIRI) ?? ''));
-    } catch (error: unknown) {
-      return new ExpressionError((<Error> error).message);
-    }
+    return tryOrExpressionError(() =>
+      new NamedNode(resolveRelativeIri(iri, exprEval.context.get(KeysInitQuery.baseIRI) ?? '')));
   }
 }
