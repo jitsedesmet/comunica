@@ -35,7 +35,8 @@ SELECT (ex:median(?o) AS ?median) WHERE { ?s ?p ?o } GROUP BY ?s`, {
 
 Like for the built-in aggregates:
 * With `DISTINCT`, each distinct list of arguments is only put once.
-* Solutions for which an argument uses an unbound variable are skipped.
+* Solutions for which an argument evaluates to an unbound variable error are skipped,
+  even if another argument evaluates to another expression error.
 * Expression errors of evaluating the arguments leave the result unbound,
   as do `ExpressionError`s (from `@comunica/types`) that `put` or `result` return.
 * Errors that the aggregator throws fail the query.

@@ -77,6 +77,15 @@ describe('NamedAggregator', () => {
     expect(logWarn).not.toHaveBeenCalled();
   });
 
+  it('should skip bindings for which a later argument uses an unbound variable after an error', async() => {
+    jest.spyOn(evaluators[0], 'evaluate').mockResolvedValue(new ExpressionError('expression error'));
+    const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
+    await namedAggregator.putBindings(BF.bindings([[ DF.variable('x'), DF.literal('1') ]]));
+    expect(aggregator.put).not.toHaveBeenCalled();
+    await expect(namedAggregator.result()).resolves.toEqual(DF.literal('result'));
+    expect(logWarn).not.toHaveBeenCalled();
+  });
+
   it('should reject when evaluating an argument rejects', async() => {
     jest.spyOn(evaluators[1], 'evaluate').mockRejectedValue(new Error('evaluation error'));
     const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);

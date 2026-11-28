@@ -103,6 +103,9 @@ export abstract class ArgumentsAggregateEvaluator<Arguments> implements IBinding
 
 /**
  * The base class of the built-in aggregators, which take a single term.
+ * A solution is skipped when its expression evaluates to an unbound variable error,
+ * which for an expression with several erroring arguments depends on its first error,
+ * so `SUM(?unbound + 1/0)` skips the solution while `SUM(1/0 + ?unbound)` leaves the result unbound.
  * NOTE: The wildcard count aggregator significantly differs from the others and overloads parts of this class.
  */
 export abstract class AggregateEvaluator extends ArgumentsAggregateEvaluator<RDF.Term> {

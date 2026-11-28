@@ -4,6 +4,7 @@ import { bindingsToString } from '@comunica/utils-bindings-factory';
 import {
   callExtensionFunction,
   isExpressionError,
+  UnboundVariableError,
   valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
@@ -25,8 +26,15 @@ export class NamedAggregator extends ArgumentsAggregateEvaluator<RDF.Term[]> {
     super(distinct);
   }
 
+  /**
+   * Evaluate the arguments of the aggregate, preferring an unbound variable error over the other errors,
+   * so a solution for which any argument uses an unbound variable is skipped, whatever the order of the arguments.
+   * @param bindings The solution to evaluate the arguments against.
+   * @return The evaluated arguments, or the unbound variable error, or else the first error of evaluating them.
+   */
   protected async evaluateArguments(bindings: RDF.Bindings): Promise<RDF.Term[] | ExpressionError> {
-    return valuesOrExpressionError(await Promise.all(this.evaluators.map(evaluator => evaluator.evaluate(bindings))));
+    const args = await Promise.all(this.evaluators.map(evaluator => evaluator.evaluate(bindings)));
+    return args.find(arg => arg instanceof UnboundVariableError) ?? valuesOrExpressionError(args);
   }
 
   protected argumentsKey(args: RDF.Term[]): string {
