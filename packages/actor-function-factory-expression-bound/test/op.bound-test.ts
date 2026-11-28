@@ -35,7 +35,7 @@ describe('evaluation of \'bound\'', () => {
         [ DF.variable('s'), DF.namedNode('http://example.com') ],
       ]),
     });
-    expect(evaluated.asyncResult).toEqual(DF.literal('true', DF.namedNode(Eval.TypeURL.XSD_BOOLEAN)));
+    expect(evaluated).toEqual(DF.literal('true', DF.namedNode(Eval.TypeURL.XSD_BOOLEAN)));
   });
 
   it('\'bound\' on unbounded variable returns false', async() => {
@@ -45,7 +45,7 @@ describe('evaluation of \'bound\'', () => {
         mediatorFunctionFactory,
       }),
     });
-    expect(evaluated.asyncResult).toEqual(DF.literal('false', DF.namedNode(Eval.TypeURL.XSD_BOOLEAN)));
+    expect(evaluated).toEqual(DF.literal('false', DF.namedNode(Eval.TypeURL.XSD_BOOLEAN)));
   });
 
   it('\'bound\' on term returns error', async() => {

@@ -30,9 +30,9 @@ export interface IGeneralEvaluationArg {
  * @param arg The expression and the configuration of its evaluation.
  * @return The resulting term, while expression errors reject.
  */
-export async function generalEvaluate(arg: IGeneralEvaluationArg): Promise<{ asyncResult: RDF.Term }> {
+export async function generalEvaluate(arg: IGeneralEvaluationArg): Promise<RDF.Term> {
   const bindings: RDF.Bindings = arg.bindings ? arg.bindings : BF.bindings();
-  const asyncResult = await evaluateAsync(
+  const result = await evaluateAsync(
     arg.expression,
     bindings,
     new ActionContext({
@@ -43,10 +43,10 @@ export async function generalEvaluate(arg: IGeneralEvaluationArg): Promise<{ asy
     arg.exprEvalFactory,
     arg.toAlgebraParse,
   );
-  if (isExpressionError(asyncResult)) {
-    throw new Error(`Expected a term, but the expression errored: ${asyncResult.message}`);
+  if (isExpressionError(result)) {
+    throw new Error(`Expected a term, but the expression errored: ${result.message}`);
   }
-  return { asyncResult };
+  return result;
 }
 
 /**

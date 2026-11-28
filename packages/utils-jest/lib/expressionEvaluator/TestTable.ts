@@ -79,7 +79,7 @@ abstract class Table<RowType extends Row> {
   protected async testExpression(expr: string, result: string): Promise<void> {
     const aliases = this.def.aliases ?? {};
     const evaluated = await generalEvaluate(this.evaluationArgument(expr));
-    expect(evaluated.asyncResult).toEqual(stringToTermPrefix(aliases[result] || result, this.def.additionalPrefixes));
+    expect(evaluated).toEqual(stringToTermPrefix(aliases[result] || result, this.def.additionalPrefixes));
   }
 
   protected async testErrorExpression(expr: string, error: string): Promise<void> {
