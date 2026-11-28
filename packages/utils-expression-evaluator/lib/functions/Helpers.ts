@@ -634,11 +634,8 @@ export function compareLiterals<LiteralType extends Literal<ISerializable>>(
   if (!(left instanceof NonLexicalLiteral) && !(right instanceof NonLexicalLiteral)) {
     return bool(compareValues(literals));
   }
-  if (!exprEval.context.get(KeysExpressionEvaluator.nonLexicalComparison)) {
-    const nonLexical = left instanceof NonLexicalLiteral ? left : right;
-    return new Err.InvalidLexicalForm(nonLexical.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)));
-  }
   const leftString = left.str();
   const rightString = right.str();
-  return bool(satisfiesStringOrder(leftString === rightString ? 0 : (leftString < rightString ? -1 : 1)));
+  return nonLexicalComparisonError(exprEval, [ left, right ]) ??
+    bool(satisfiesStringOrder(leftString === rightString ? 0 : (leftString < rightString ? -1 : 1)));
 }

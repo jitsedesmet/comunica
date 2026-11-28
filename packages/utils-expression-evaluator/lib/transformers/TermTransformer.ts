@@ -1,4 +1,4 @@
-import type { Expression, ExpressionError, GeneralSuperTypeDict, ISuperTypeProvider } from '@comunica/types';
+import type { Expression, GeneralSuperTypeDict, ISuperTypeProvider } from '@comunica/types';
 import { isExpressionError } from '@comunica/types';
 import { Algebra } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
@@ -152,13 +152,11 @@ export class TermTransformer implements ITermTransformer {
   private parsedOrNonLexical<T>(
     lit: RDF.Literal,
     dataType: string,
-    parse: (lexicalForm: string) => T,
-    create: (value: Exclude<T, ExpressionError>) => E.Literal<any>,
+    parse: (lexicalForm: string) => T | Err.ParseError,
+    create: (value: T) => E.Literal<any>,
   ): E.Literal<any> {
     const parsed = parse(lit.value);
-    return isExpressionError(parsed) ?
-      this.createNonLexicalLiteral(lit, dataType) :
-      create(<Exclude<T, ExpressionError>> parsed);
+    return isExpressionError(parsed) ? this.createNonLexicalLiteral(lit, dataType) : create(parsed);
   }
 
   /**

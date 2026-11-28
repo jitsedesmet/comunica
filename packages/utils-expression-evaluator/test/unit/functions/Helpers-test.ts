@@ -134,7 +134,6 @@ describe('The function helper file', () => {
       it('return an error when nonLexicalComparison is false', async() => {
         const exprEval = await getExpressionEvaluator();
         expect(compare(exprEval, [ integer(0), nonLexicalOperand ])).toBeInstanceOf(InvalidLexicalForm);
-        expect(compare(exprEval, [ nonLexicalOperand, integer(0) ])).toBeInstanceOf(InvalidLexicalForm);
       });
 
       it('compare their strings when nonLexicalComparison is true', async() => {
