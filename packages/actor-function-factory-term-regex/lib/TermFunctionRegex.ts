@@ -5,9 +5,13 @@ import type {
 import {
   bool,
   declare,
+  ExpressionError,
+  isExpressionError,
+  mapUnlessExpressionError,
   SparqlOperator,
   TypeAlias,
   TypeURL,
+  tryOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 /**
@@ -15,27 +19,62 @@ import {
  */
 export class TermFunctionRegex extends TermFunctionBase {
   public constructor() {
+    const matches = TermFunctionRegex.createMatches();
     super({
       arity: [ 2, 3 ],
       operator: SparqlOperator.REGEX,
       overloads: declare(SparqlOperator.REGEX)
-        .onBinaryTyped([ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING ], TermFunctionRegex.regex2)
-        .onTernaryTyped([ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING, TypeURL.XSD_STRING ], TermFunctionRegex.regex3)
+        .onBinaryTyped([ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING ], () => matches)
+        .onTernaryTyped<string, string, string>(
+          [ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
+          () => matches,
+        )
         .collect(),
     });
   }
 
-  private static regex2(): (text: string, pattern: string) => BooleanLiteral {
-    return (text: string, pattern: string) => bool(TermFunctionRegex.matches(text, pattern));
+  /**
+   * Create an fn:matches implementation that reuses the compilation of the previous call
+   * if it had the same pattern and flags, as these are usually constant within an expression.
+   * https://www.w3.org/TR/xpath-functions/#func-matches
+   * @return The fn:matches implementation.
+   */
+  public static createMatches(): (text: string, pattern: string, flags?: string) => BooleanLiteral | ExpressionError {
+    const compile = TermFunctionRegex.reuseLastCompilation(
+      (pattern: string, flags: string) => TermFunctionRegex.compile(pattern, flags),
+    );
+    return (text: string, pattern: string, flags = ''): BooleanLiteral | ExpressionError =>
+      mapUnlessExpressionError(compile(pattern, flags), regex => bool(regex.test(text)));
   }
 
-  private static regex3(): (text: string, pattern: string, flags: string) => BooleanLiteral {
-    return (text: string, pattern: string, flags: string) => bool(TermFunctionRegex.matches(text, pattern, flags));
+  /**
+   * Wrap a compilation so that it reuses the result of the previous call if that had the same arguments.
+   * @param compile The compilation.
+   * @return The compilation that reuses the result of the previous call.
+   */
+  public static reuseLastCompilation<Args extends unknown[], Result>(compile: (...args: Args) => Result):
+  (...args: Args) => Result {
+    let lastArgs: Args | undefined;
+    let lastResult: Result;
+    return (...args: Args): Result => {
+      const previousArgs = lastArgs;
+      if (!previousArgs || args.some((arg, index) => arg !== previousArgs[index])) {
+        lastResult = compile(...args);
+        lastArgs = args;
+      }
+      return lastResult;
+    };
   }
 
-  // https://www.w3.org/TR/xpath-functions/#func-matches
-  // https://www.w3.org/TR/xpath-functions/#flags
-  private static matches(text: string, pattern: string, flags = ''): boolean {
+  /**
+   * Compile an XPath regular expression, as REGEX and REPLACE take it, into a JavaScript one.
+   * https://www.w3.org/TR/xpath-functions/#flags
+   * @param pattern The XPath pattern.
+   * @param flags The XPath flags.
+   * @param global If the JavaScript regular expression must match globally, as String.prototype.replaceAll requires.
+   * @return The regular expression, or the error of invalid flags or an invalid pattern.
+   */
+  public static compile(pattern: string, flags: string, global = false): RegExp | ExpressionError {
     // Flags:
     //   i: case-insensitive: same as the 'i' flag in JavaScript
     //   m: multi-line mode: same as the 'm' flag in JavaScript
@@ -46,29 +85,37 @@ export class TermFunctionRegex extends TermFunctionBase {
     //   q: regex-no-metacharacters:
     //      all characters in the regular expression are treated as representing themselves, not as metacharacters
     //      If it is used together with the m, s, or x flag, that flag has no effect.
-    flags = TermFunctionRegex.cleanFlags(flags);
-    if (flags.includes('x')) {
+    const cleanedFlags = TermFunctionRegex.cleanFlags(flags);
+    if (isExpressionError(cleanedFlags)) {
+      return cleanedFlags;
+    }
+    if (cleanedFlags.includes('x')) {
       pattern = TermFunctionRegex.flagX(pattern);
     }
-    if (flags.includes('q')) {
+    if (cleanedFlags.includes('q')) {
       pattern = TermFunctionRegex.flagQ(pattern);
     }
-    const reg = new RegExp(pattern, flags.replaceAll(/[qx]/gu, ''));
-    return reg.test(text);
+    const jsFlags = `${cleanedFlags.replaceAll(/[qx]/gu, '')}${global ? 'g' : ''}`;
+    return tryOrExpressionError(() => new RegExp(pattern, jsFlags));
   }
 
-  public static cleanFlags(flags: string): string {
+  /**
+   * Validate XPath flags, and convert them into the flags of a JavaScript regular expression, keeping 'q' and 'x'.
+   * @param flags The XPath flags.
+   * @return The converted flags, or the error of invalid or duplicate flags.
+   */
+  private static cleanFlags(flags: string): string | ExpressionError {
     // Check flag validity
     if (!/^[imsxq]*$/u.test(flags)) {
-      throw new Error('Invalid flags');
+      return new ExpressionError('Invalid flags');
     }
     const duplicateFlag = [ ...flags ]
       .find((value, index, self) => self.indexOf(value) !== index);
     if (duplicateFlag) {
-      throw new Error(`Duplicate flag: ${duplicateFlag}`);
+      return new ExpressionError(`Duplicate flag: ${duplicateFlag}`);
     }
     // If the 'q' flag is used, the 'm', 's', and 'x' flags have no effect
-    if (flags?.includes('q')) {
+    if (flags.includes('q')) {
       flags = flags.replaceAll(/[msx]/gu, '');
     }
     // Add the JS 'u' flag to the flags to allow for safer regex execution.
@@ -77,7 +124,7 @@ export class TermFunctionRegex extends TermFunctionBase {
     return `${flags}u`;
   }
 
-  public static flagX(pattern: string): string {
+  private static flagX(pattern: string): string {
     if (!pattern) {
       return pattern;
     }
@@ -103,7 +150,7 @@ export class TermFunctionRegex extends TermFunctionBase {
     return pattern;
   }
 
-  public static flagQ(pattern: string): string {
+  private static flagQ(pattern: string): string {
     // Escape all metacharacters in the pattern
     return pattern
       .replaceAll(/([?+*.{}()[\]\\|])/gu, '\\$1')

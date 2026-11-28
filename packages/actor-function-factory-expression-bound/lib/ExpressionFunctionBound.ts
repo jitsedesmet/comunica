@@ -1,6 +1,6 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
-import type { IEvalContext, TermExpression, VariableExpression } from '@comunica/types';
+import type { ExpressionError, IEvalContext, TermExpression, VariableExpression } from '@comunica/types';
 import { ExpressionType } from '@comunica/types';
 import {
   bool,
@@ -18,10 +18,10 @@ export class ExpressionFunctionBound extends ExpressionFunctionBase {
     super({
       arity: 1,
       operator: SparqlOperator.BOUND,
-      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression> => {
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const variable = <VariableExpression> args[0];
         if (variable.expressionType !== ExpressionType.Variable) {
-          throw new InvalidArgumentTypes(args, SparqlOperator.BOUND);
+          return new InvalidArgumentTypes(args, SparqlOperator.BOUND);
         }
         const val = mapping.has(expressionToVar(exprEval.context.getSafe(KeysInitQuery.dataFactory), variable));
         return bool(val);

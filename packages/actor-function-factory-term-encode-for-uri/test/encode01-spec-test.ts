@@ -1,9 +1,13 @@
+import type { ExpressionError } from '@comunica/utils-expression-evaluator';
+import { string } from '@comunica/utils-expression-evaluator';
 import {
   runFuncTestTable,
   EvalTestData as Data,
+  getMockInternalEvaluator,
   Notation,
 } from '@comunica/utils-jest';
 import { ActorFunctionFactoryTermEncodeForUri } from '../lib';
+import { TermFunctionEncodeForUri } from '../lib/TermFunctionEncodeForUri';
 
 /**
  * REQUEST: encode01.rq
@@ -120,3 +124,10 @@ describe('ENCODE_FOR_URI like fn:encode-for-uri', () => {
  * </results>
  * </sparql>
  */
+
+describe('TermFunctionEncodeForUri', () => {
+  it('returns an error for a string with a lone surrogate', () => {
+    const result = new TermFunctionEncodeForUri().applyOnTerms([ string('\uD800') ], getMockInternalEvaluator());
+    expect((<ExpressionError> result).message).toBe('URI malformed');
+  });
+});

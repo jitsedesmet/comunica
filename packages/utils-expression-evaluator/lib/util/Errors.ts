@@ -1,42 +1,22 @@
 import type { Expression } from '@comunica/types';
+import { ExpressionError, isExpressionError, mapUnlessExpressionError, valuesOrExpressionError } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
 import type * as E from '../expressions';
 import type * as C from './Consts';
 
-/**
- * This class of error will be thrown when an expression errors.
- * Various reasons this could happen are:
- *   - invalid types for the given operator
- *   - unbound variables
- *   - invalid lexical forms
- *   - ...
- *
- * The distinction is made so that one can catch this specific type
- * and handle it accordingly to the SPARQL spec (relevant for e.g. FILTER, EXTEND),
- * while others (programming errors) can be re-thrown.
- *
- * @see isExpressionError
- */
-export class ExpressionError extends Error {}
-
-/**
- * Checks whether a given error is an {@link ExpressionError}.
- * Also useful for mocking in tests for covering all branches.
- *
- * @see ExpressionError
- */
-export function isExpressionError(error: Error): boolean {
-  return error instanceof ExpressionError;
-}
+export { ExpressionError, isExpressionError, mapUnlessExpressionError, valuesOrExpressionError };
 
 /**
  * A literal has an invalid lexical form for the datatype it is accompanied by.
- * This error is only thrown when the term is as function argument that requires
- * a valid lexical form.
+ * This error only occurs when the term is a function argument that requires a valid lexical form.
  */
 export class InvalidLexicalForm extends ExpressionError {
   public constructor(public arg: RDF.Term) {
-    super(`Invalid lexical form '${pp(arg)}'`);
+    super();
+  }
+
+  public override get message(): string {
+    return `Invalid lexical form '${pp(this.arg)}'`;
   }
 }
 
@@ -44,8 +24,12 @@ export class InvalidLexicalForm extends ExpressionError {
  * A variable in the expression was not bound.
  */
 export class UnboundVariableError extends ExpressionError {
-  public constructor(public variable: string, public bindings: RDF.Bindings) {
-    super(`Unbound variable '${pp(variable)}'`);
+  public constructor(public variable: string) {
+    super();
+  }
+
+  public override get message(): string {
+    return `Unbound variable '${pp(this.variable)}'`;
   }
 }
 
@@ -57,7 +41,11 @@ export class UnboundVariableError extends ExpressionError {
  */
 export class EBVCoercionError extends ExpressionError {
   public constructor(public arg: E.Term) {
-    super(`Cannot coerce term to EBV '${pp(arg)}'`);
+    super();
+  }
+
+  public override get message(): string {
+    return `Cannot coerce term to EBV '${pp(this.arg)}'`;
   }
 }
 
@@ -73,24 +61,24 @@ export class RDFEqualTypeError extends ExpressionError {
 }
 
 /**
- * All the expressions in a COALESCE call threw errors.
+ * All the expressions in a COALESCE call errored.
  */
 export class CoalesceError extends ExpressionError {
-  public constructor(public errors: Error[]) {
-    super('All COALESCE arguments threw errors');
+  public constructor(public errors: ExpressionError[]) {
+    super('All COALESCE arguments errored');
   }
 }
 
 /**
- * No arguments to an IN call where equal, and at least one threw an error.
+ * No arguments to an IN call were equal, and at least one errored.
  */
 export class InError extends ExpressionError {
-  public constructor(public errors: (Error | false)[]) {
-    super(
-      `Some argument to IN errorred and none where equal. ${
+  public constructor(public errors: ExpressionError[]) {
+    super();
+  }
 
-        errors.map(err => `(${err.toString()}) `).join('and ')}`,
-    );
+  public override get message(): string {
+    return `Some argument to IN errored and none were equal: ${this.errors.map(error => `(${error.message})`).join(' and ')}`;
   }
 }
 
@@ -98,8 +86,12 @@ export class InError extends ExpressionError {
  * Literals were passed to an operator that doesn't support their datatypes.
  */
 export class InvalidArgumentTypes extends ExpressionError {
-  public constructor(public args: Expression[], public op: C.GeneralOperator, etc = '') {
-    super(`Argument types not valid for operator: '${pp(op)}' with '${pp(args)}${etc}`);
+  public constructor(public args: Expression[], public op: C.GeneralOperator, private readonly etc = '') {
+    super();
+  }
+
+  public override get message(): string {
+    return `Argument types not valid for operator: '${pp(this.op)}' with '${pp(this.args)}${this.etc}`;
   }
 }
 
@@ -107,14 +99,22 @@ export class InvalidArgumentTypes extends ExpressionError {
  * An invalid typecast happened.
  */
 export class CastError<T> extends ExpressionError {
-  public constructor(public arg: T, cast: C.TypeURL) {
-    super(`Invalid cast: '${pp(arg)}' to '${pp(cast)}'`);
+  public constructor(public arg: T, public cast: C.TypeURL) {
+    super();
+  }
+
+  public override get message(): string {
+    return `Invalid cast: '${pp(this.arg)}' to '${pp(this.cast)}'`;
   }
 }
 
 export class InvalidTimezoneCall extends ExpressionError {
   public constructor(public dateString: string) {
-    super(`TIMEZONE call on ${dateString} which has no timezone`);
+    super();
+  }
+
+  public override get message(): string {
+    return `TIMEZONE call on ${this.dateString} which has no timezone`;
   }
 }
 
@@ -123,19 +123,21 @@ export class IncompatibleLanguageOperation extends ExpressionError {
     public arg1: E.Literal<string>,
     public arg2: E.Literal<string>,
   ) {
-    super(`Operation on incompatible language literals '${pp(arg1)}' and '${pp(arg2)}'`);
+    super();
   }
-}
 
-export class EmptyAggregateError extends ExpressionError {
-  public constructor() {
-    super('Empty aggregate expression');
+  public override get message(): string {
+    return `Operation on incompatible language literals '${pp(this.arg1)}' and '${pp(this.arg2)}'`;
   }
 }
 
 export class ParseError extends ExpressionError {
-  public constructor(str: string, type: string) {
-    super(`Failed to parse "${str}" as ${type}.`);
+  public constructor(public value: string, public type: string) {
+    super();
+  }
+
+  public override get message(): string {
+    return `Failed to parse "${this.value}" as ${this.type}.`;
   }
 }
 
@@ -164,13 +166,44 @@ export class InvalidExpression<T> extends Error {
   }
 }
 
+/**
+ * Describe a thrown value by its message if it has one, such as an Error or an ExpressionError,
+ * or else by its string form.
+ * @param thrown The thrown value.
+ * @return The description, or undefined for a nullish value.
+ */
+function describeThrown(thrown: unknown): string | undefined {
+  if (thrown === undefined || thrown === null) {
+    return undefined;
+  }
+  const { message } = <{ message?: unknown }> thrown;
+  return typeof message === 'string' ? message : String(thrown);
+}
+
+/**
+ * An error that an extension function or aggregate threw, such as an Error or an ExpressionError,
+ * described by the description and the stack of what was thrown, if any.
+ */
 export class ExtensionFunctionError extends Error {
   public constructor(name: string, functionError: unknown) {
-    if (functionError instanceof Error) {
-      super(`Error thrown in ${name}: ${functionError.message}${functionError.stack ? `\n${functionError.stack}` : ''}`);
-    } else {
-      super(`Error thrown in ${name}`);
-    }
+    const description = describeThrown(functionError);
+    const stack = (<{ stack?: unknown } | undefined> functionError)?.stack;
+    super(description === undefined ?
+      `Error thrown in ${name}` :
+      `Error thrown in ${name}: ${description}${typeof stack === 'string' ? `\n${stack}` : ''}`);
+  }
+}
+
+/**
+ * Call a function that reports invalid input by throwing, and return the expression error of what it throws instead.
+ * @param call The function call.
+ * @return The result of the call, or the expression error with the description of what it throws.
+ */
+export function tryOrExpressionError<T>(call: () => T): T | ExpressionError {
+  try {
+    return call();
+  } catch (error: unknown) {
+    return new ExpressionError(describeThrown(error));
   }
 }
 
@@ -180,6 +213,15 @@ export class NoAggregator extends Error {
   }
 }
 
+/**
+ * Pretty-print an object for an error message, which must not throw as messages are built lazily.
+ * @param object The object to print.
+ * @return The JSON of the object, or its string form if it cannot be serialized.
+ */
 function pp<T>(object: T): string {
-  return JSON.stringify(object);
+  try {
+    return JSON.stringify(object);
+  } catch {
+    return String(object);
+  }
 }

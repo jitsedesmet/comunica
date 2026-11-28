@@ -1,7 +1,8 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
-import type { IEvalContext, TermExpression } from '@comunica/types';
+import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
   CoalesceError,
+  isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -14,16 +15,17 @@ export class ExpressionFunctionCoalesce extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.COALESCE,
-      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression> => {
-        const errors: Error[] = [];
+      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
+        const errors: ExpressionError[] = [];
         for (const expr of args) {
-          try {
-            return await exprEval.evaluatorExpressionEvaluation(expr, mapping);
-          } catch (error: unknown) {
-            errors.push(<Error> error);
+          const result = exprEval.evaluateDirectly?.(expr, mapping) ??
+            await exprEval.evaluatorExpressionEvaluation(expr, mapping);
+          if (!isExpressionError(result)) {
+            return result;
           }
+          errors.push(result);
         }
-        throw new CoalesceError(errors);
+        return new CoalesceError(errors);
       },
     });
   }

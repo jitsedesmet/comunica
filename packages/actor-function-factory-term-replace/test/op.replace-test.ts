@@ -1,3 +1,4 @@
+import type { ExpressionError } from '@comunica/types';
 import {
   runFuncTestTable,
   Notation,
@@ -81,6 +82,8 @@ describe('evaluation of \'replace\' replacement strings like', () => {
       [ '"abc"', '"x"', '"$"', 'Invalid replacement string \'$\': \'$\' must be followed by a digit' ],
       [ '"abc"', '"b"', String.raw`"\\"`, 'must be followed by \'\\\' or \'$\'' ],
       [ '"abc"', '"b"', String.raw`"\\a"`, 'must be followed by \'\\\' or \'$\'' ],
+      [ '"abc"', '"b"', '"c"', '"z"', 'Invalid flags' ],
+      [ '"abc"', '"("', '"c"', 'Invalid regular expression' ],
     ],
   });
 });
@@ -109,7 +112,7 @@ describe('TermFunctionReplace', () => {
     it('keeps the previous compilation after an invalid replacement', () => {
       const replace = TermFunctionReplace.createReplace();
       expect(replace('abc', 'b', '[$0]')).toBe('a[b]c');
-      expect(() => replace('abc', 'b', '$')).toThrow('\'$\' must be followed by a digit');
+      expect((<ExpressionError> replace('abc', 'b', '$')).message).toContain('\'$\' must be followed by a digit');
       expect(replace('abc', 'b', '[$0]')).toBe('a[b]c');
     });
 

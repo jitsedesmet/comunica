@@ -35,7 +35,7 @@ export class TermFunctionXsdToString extends TermFunctionBase {
         .set<DoubleLiteral>([ TypeURL.XSD_DOUBLE ], () => ([ val ]) => TermFunctionXsdToString.castAsDouble(val))
         .set<FloatLiteral>([ TypeURL.XSD_FLOAT ], () => ([ val ]) => TermFunctionXsdToString.castAsDouble(val))
         .onBoolean1Typed(() => val => string(bool(val).str()))
-        .onTerm1(() => (val: StringLiteral) => string(val.str()))
+        .onStringForm1(() => term => string(term.str()))
         .collect(),
     });
   }

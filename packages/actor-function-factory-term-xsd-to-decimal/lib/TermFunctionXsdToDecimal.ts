@@ -19,7 +19,7 @@ export class TermFunctionXsdToDecimal extends TermFunctionBase {
         .onNumeric1(() => (val: Term) => {
           const result = parseXSDDecimal(val.str());
           if (result === undefined) {
-            throw new CastError(val, TypeURL.XSD_DECIMAL);
+            return new CastError(val, TypeURL.XSD_DECIMAL);
           }
           return decimal(result);
         })
@@ -27,7 +27,7 @@ export class TermFunctionXsdToDecimal extends TermFunctionBase {
           // The xsd:decimal lexical form, with surrounding whitespace collapsed
           const match = /^[\t\n\r ]*([+-]?(?:\d+(?:\.\d*)?|\.\d+))[\t\n\r ]*$/u.exec(val.str());
           if (!match) {
-            throw new CastError(val, TypeURL.XSD_DECIMAL);
+            return new CastError(val, TypeURL.XSD_DECIMAL);
           }
           return decimal(Number(match[1]));
         }, false)

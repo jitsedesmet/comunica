@@ -30,6 +30,9 @@ describe('evaluation of \'! (unary)\' like', () => {
           "" = true
           "3"^^xsd:integer = false                  
         `,
+      errorTable: `
+          <http://example.com> = 'Cannot coerce term to EBV'
+        `,
     });
   });
 });

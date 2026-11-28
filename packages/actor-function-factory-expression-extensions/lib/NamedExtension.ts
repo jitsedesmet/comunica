@@ -1,7 +1,12 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { AsyncExtensionFunction, IEvalContext, TermExpression } from '@comunica/types';
-import { ExtensionFunctionError, TermTransformer } from '@comunica/utils-expression-evaluator';
+import type { AsyncExtensionFunction, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
+import {
+  ExtensionFunctionError,
+  isExpressionError,
+  mapUnlessExpressionError,
+  TermTransformer,
+} from '@comunica/utils-expression-evaluator';
 
 interface NamedExtensionArgs {
   operator: string;
@@ -13,20 +18,23 @@ export class NamedExtension extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator,
-      apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression> => {
-        const evaluatedArgs: TermExpression[] = await Promise.all(args.map(arg =>
-          exprEval.evaluatorExpressionEvaluation(arg, mapping)));
+      apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression | ExpressionError> => {
+        const evaluation = ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
+        const evaluatedArgs = evaluation instanceof Promise ? await evaluation : evaluation;
+        if (isExpressionError(evaluatedArgs)) {
+          return evaluatedArgs;
+        }
+        const dataFactory = exprEval.context.getSafe(KeysInitQuery.dataFactory);
         try {
-          return new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
-            .transformRDFTermUnsafe(
-              await functionDefinition(evaluatedArgs.map(term =>
-                term.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)))),
-            );
+          return mapUnlessExpressionError(
+            await functionDefinition(evaluatedArgs.map(term => term.toRDF(dataFactory))),
+            term => new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
+              .transformRDFTermUnsafe(term),
+          );
         } catch (error: unknown) {
           throw new ExtensionFunctionError(this.operator, error);
         }
-      }
-      ,
+      },
     });
   }
 }

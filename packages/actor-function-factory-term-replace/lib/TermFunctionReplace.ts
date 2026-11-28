@@ -5,7 +5,9 @@ import {
   declare,
   dirLangString,
   ExpressionError,
+  isExpressionError,
   langString,
+  mapUnlessExpressionError,
   SparqlOperator,
   string,
   TypeURL,
@@ -24,52 +26,46 @@ export class TermFunctionReplace extends TermFunctionBase {
         .onTernaryTyped(
           [ TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => (arg: string, pattern: string, replacement: string) =>
-            string(replace(arg, pattern, replacement)),
+            mapUnlessExpressionError(replace(arg, pattern, replacement), result => string(result)),
         )
         .set(
           [ TypeURL.RDF_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
-          () => ([ arg, pattern, replacement ]: [LangStringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(arg.typedValue, pattern.typedValue, replacement.typedValue);
-            return langString(result, arg.language);
-          },
+          () => ([ arg, pattern, replacement ]: [LangStringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue),
+              result => langString(result, arg.language),
+            ),
         )
         .set(
           [ TypeURL.RDF_DIR_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
-          () => ([ arg, pattern, replacement ]: [DirLangStringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(arg.typedValue, pattern.typedValue, replacement.typedValue);
-            return dirLangString(result, arg.language, arg.direction);
-          },
+          () => ([ arg, pattern, replacement ]: [DirLangStringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue),
+              result => dirLangString(result, arg.language, arg.direction),
+            ),
         )
         .onQuaternaryTyped(
           [ TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => (arg: string, pattern: string, replacement: string, flags: string) =>
-            string(replace(arg, pattern, replacement, flags)),
+            mapUnlessExpressionError(replace(arg, pattern, replacement, flags), result => string(result)),
         )
         .set(
           [ TypeURL.RDF_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => ([ arg, pattern, replacement, flags ]:
-          [LangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(
-              arg.typedValue,
-              pattern.typedValue,
-              replacement.typedValue,
-              flags.typedValue,
-            );
-            return langString(result, arg.language);
-          },
+          [LangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue, flags.typedValue),
+              result => langString(result, arg.language),
+            ),
         )
         .set(
           [ TypeURL.RDF_DIR_LANG_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
           () => ([ arg, pattern, replacement, flags ]:
-          [DirLangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) => {
-            const result = replace(
-              arg.typedValue,
-              pattern.typedValue,
-              replacement.typedValue,
-              flags.typedValue,
-            );
-            return dirLangString(result, arg.language, arg.direction);
-          },
+          [DirLangStringLiteral, StringLiteral, StringLiteral, StringLiteral]) =>
+            mapUnlessExpressionError(
+              replace(arg.typedValue, pattern.typedValue, replacement.typedValue, flags.typedValue),
+              result => dirLangString(result, arg.language, arg.direction),
+            ),
         )
         .collect(),
     });
@@ -79,22 +75,16 @@ export class TermFunctionReplace extends TermFunctionBase {
    * Creates an fn:replace implementation that reuses the compilation of the previous call
    * if it had the same pattern, replacement, and flags, as these are usually constant within an expression.
    * https://www.w3.org/TR/xpath-functions/#func-replace
+   * @return The fn:replace implementation.
    */
-  public static createReplace(): (arg: string, pattern: string, replacement: string, flags?: string) => string {
-    let lastPattern: string | undefined;
-    let lastReplacement: string | undefined;
-    let lastFlags: string | undefined;
-    let compiled: ICompiledReplace;
-    return (arg: string, pattern: string, replacement: string, flags = ''): string => {
-      if (pattern !== lastPattern || replacement !== lastReplacement || flags !== lastFlags) {
-        compiled = TermFunctionReplace.compile(pattern, replacement, flags);
-        lastPattern = pattern;
-        lastReplacement = replacement;
-        lastFlags = flags;
-      }
-      const { regex, replacer } = compiled;
-      return typeof replacer === 'string' ? arg.replaceAll(regex, replacer) : arg.replaceAll(regex, replacer);
-    };
+  public static createReplace():
+  (arg: string, pattern: string, replacement: string, flags?: string) => string | ExpressionError {
+    const compile = TermFunctionRegex.reuseLastCompilation(
+      (pattern: string, replacement: string, flags: string) => TermFunctionReplace.compile(pattern, replacement, flags),
+    );
+    return (arg: string, pattern: string, replacement: string, flags = ''): string | ExpressionError =>
+      mapUnlessExpressionError(compile(pattern, replacement, flags), ({ regex, replacer }) =>
+        typeof replacer === 'string' ? arg.replaceAll(regex, replacer) : arg.replaceAll(regex, replacer));
   }
 
   /**
@@ -102,29 +92,29 @@ export class TermFunctionReplace extends TermFunctionBase {
    * @param pattern An fn:replace pattern.
    * @param replacement An fn:replace replacement string.
    * @param flags fn:replace flags.
+   * @return The arguments for String.prototype.replaceAll,
+   * or the error of invalid flags, an invalid pattern, or an invalid replacement string.
    */
-  public static compile(pattern: string, replacement: string, flags: string): ICompiledReplace {
-    flags = TermFunctionRegex.cleanFlags(flags);
-    if (flags.includes('x')) {
-      pattern = TermFunctionRegex.flagX(pattern);
+  public static compile(pattern: string, replacement: string, flags: string): ICompiledReplace | ExpressionError {
+    const regex = TermFunctionRegex.compile(pattern, flags, true);
+    if (isExpressionError(regex)) {
+      return regex;
     }
-    const literal = flags.includes('q');
-    if (literal) {
-      pattern = TermFunctionRegex.flagQ(pattern);
-    }
-    flags = flags.replaceAll(/[qx]/gu, '');
-    const regex = new RegExp(pattern, `${flags}g`);
 
     // With the 'q' flag, the replacement is used as-is.
-    if (literal) {
+    if (flags.includes('q')) {
       return { regex, replacer: TermFunctionReplace.escapeJsReplacement(replacement) };
     }
-    const { literals, references } = TermFunctionReplace.parseReplacement(replacement);
+    const parsedReplacement = TermFunctionReplace.parseReplacement(replacement);
+    if (isExpressionError(parsedReplacement)) {
+      return parsedReplacement;
+    }
+    const { literals, references } = parsedReplacement;
     if (references.length === 0) {
       return { regex, replacer: TermFunctionReplace.escapeJsReplacement(literals[0]) };
     }
 
-    const groupCount = TermFunctionReplace.countGroups(pattern);
+    const groupCount = TermFunctionReplace.countGroups(regex.source);
     const groups = references.map((digits, i) => {
       const [ group, trailing ] = TermFunctionReplace.resolveGroupReference(digits, groupCount);
       literals[i + 1] = trailing + literals[i + 1];
@@ -158,8 +148,10 @@ export class TermFunctionReplace extends TermFunctionBase {
    * Splits an fn:replace replacement string into literal parts and the digits of '$' references,
    * where literals[i] precedes references[i].
    * @param replacement An fn:replace replacement string.
+   * @return The literal parts and references, or the error of an invalid replacement string.
    */
-  public static parseReplacement(replacement: string): { literals: string[]; references: string[] } {
+  public static parseReplacement(replacement: string):
+  { literals: string[]; references: string[] } | ExpressionError {
     const literals: string[] = [];
     const references: string[] = [];
     let literal = '';
@@ -168,7 +160,7 @@ export class TermFunctionReplace extends TermFunctionBase {
       if (char === '\\') {
         const next = replacement[i + 1];
         if (next !== '\\' && next !== '$') {
-          throw new ExpressionError(`Invalid replacement string '${replacement}': '\\' must be followed by '\\' or '$'`);
+          return new ExpressionError(`Invalid replacement string '${replacement}': '\\' must be followed by '\\' or '$'`);
         }
         literal += next;
         i++;
@@ -178,7 +170,7 @@ export class TermFunctionReplace extends TermFunctionBase {
           end++;
         }
         if (end === i + 1) {
-          throw new ExpressionError(`Invalid replacement string '${replacement}': '$' must be followed by a digit`);
+          return new ExpressionError(`Invalid replacement string '${replacement}': '$' must be followed by a digit`);
         }
         literals.push(literal);
         references.push(replacement.slice(i + 1, end));

@@ -19,33 +19,33 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
     private readonly dataFactory: ComunicaDataFactory,
     private readonly additionFunction: ITermFunction,
     private readonly divisionFunction: ITermFunction,
-    throwError?: boolean,
   ) {
-    super(evaluator, distinct, throwError);
+    super(evaluator, distinct);
   }
 
   public override emptyValueTerm(): RDF.Term {
     return Eval.typedLiteral('0', Eval.TypeURL.XSD_INTEGER);
   }
 
-  public putTerm(term: RDF.Term): void {
+  public putTerm(term: RDF.Term): void | Eval.ExpressionError {
+    const sum = this.addToSum(this.state?.sum, term, this.additionFunction);
+    if (Eval.isExpressionError(sum)) {
+      return sum;
+    }
     if (this.state === undefined) {
-      const sum = this.termToNumericOrError(term);
       this.state = { sum, count: 1 };
     } else {
-      const internalTerm = this.termToNumericOrError(term);
-      this.state.sum = <Eval.NumericLiteral> this.additionFunction
-        .applyOnTerms([ this.state.sum, internalTerm ], this.evaluator);
+      this.state.sum = sum;
       this.state.count++;
     }
   }
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     const count = new Eval.IntegerLiteral(this.state.count);
-    const result = this.divisionFunction.applyOnTerms([ this.state.sum, count ], this.evaluator);
-    return result.toRDF(this.dataFactory);
+    const average = this.divisionFunction.applyOnTerms([ this.state.sum, count ], this.evaluator);
+    return Eval.isExpressionError(average) ? undefined : average.toRDF(this.dataFactory);
   }
 }

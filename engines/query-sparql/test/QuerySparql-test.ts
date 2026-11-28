@@ -3,7 +3,7 @@
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { KeysHttpWayback, KeysInitQuery, KeysQuerySourceIdentify } from '@comunica/context-entries';
-import { Logger } from '@comunica/types';
+import { ExpressionError, Logger } from '@comunica/types';
 import type { ExtensionAggregator, QueryBindings, QueryStringContext } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import type { Bindings } from '@comunica/utils-bindings-factory';
@@ -899,7 +899,7 @@ SELECT ?person ?label WHERE {
           return {
             put([ term ]) {
               if (term.termType !== 'Literal') {
-                throw new Error(`Can not multiply ${term.value}`);
+                return new ExpressionError(`Can not multiply ${term.value}`);
               }
               value *= Number.parseInt(term.value, 10);
             },
@@ -962,6 +962,21 @@ SELECT ?person ?label WHERE {
             BF.bindings([[ DF.variable('s'), DF.namedNode('ex:a') ]]),
             BF.bindings([[ DF.variable('s'), DF.namedNode('ex:b') ]]),
           ]);
+        });
+
+        it('fails the query when the aggregate throws', async() => {
+          const failing: ExtensionAggregator = () => ({
+            put() {
+              throw new Error('Can not aggregate');
+            },
+            result: () => undefined,
+          });
+          const bindingsStream = await engine.queryBindings(`PREFIX ex: <http://example.org/>
+          SELECT ?s (ex:failing(?o) AS ?failing) WHERE { ?s ?p ?o } GROUP BY ?s`, {
+            sources: [ store ],
+            extensionAggregators: { 'http://example.org/failing': failing },
+          });
+          await expect(bindingsStream.toArray()).rejects.toThrow('Error thrown in http://example.org/failing');
         });
 
         it('aggregates in HAVING', async() => {
@@ -2704,6 +2719,19 @@ WHERE { }
         }))).map(binding => [ ...binding ]);
 
         expect(bindings).toMatchObject(expectedResult);
+      });
+    });
+
+    describe('aggregates over literals with an invalid lexical form', () => {
+      it('orders dates with an invalid lexical form by their string for MAX', async() => {
+        const date = DF.namedNode('http://www.w3.org/2001/XMLSchema#date');
+        const bindings = await arrayifyStream(await engine.queryBindings(`
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT (MAX(?o) AS ?m) WHERE { VALUES ?o { "abc"^^xsd:date "2020-01-01"^^xsd:date } }
+        `, { sources: [ 'http://example.org/' ]}));
+
+        expect(bindings).toHaveLength(1);
+        expect(bindings[0].get(DF.variable('m'))).toEqualRdfTerm(DF.literal('abc', date));
       });
     });
 

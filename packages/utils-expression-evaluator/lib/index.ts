@@ -6,6 +6,9 @@ export { prepareEvaluatorActionContext } from './util/Context';
 export {
   declare,
   bool,
+  negateBooleanLiteral,
+  effectiveBooleanValue,
+  evaluateLogicalConnective,
   string,
   double,
   integer,
@@ -16,12 +19,15 @@ export {
   float,
   expressionToVar,
   Builder,
-  nonLexicalComparisonHandler,
+  nonLexicalComparisonError,
+  compareLiterals,
 } from './functions/Helpers';
 export {
   ExpressionError,
   isExpressionError,
-  EmptyAggregateError,
+  mapUnlessExpressionError,
+  valuesOrExpressionError,
+  ParseError,
   RDFEqualTypeError,
   IncompatibleLanguageOperation,
   InvalidTimezoneCall,
@@ -32,6 +38,8 @@ export {
   UnboundVariableError,
   CastError,
   ExtensionFunctionError,
+  UnexpectedError,
+  tryOrExpressionError,
   InvalidLexicalForm,
   InvalidArity,
 } from './util/Errors';

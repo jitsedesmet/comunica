@@ -1,6 +1,6 @@
 import type { IAction, IActorArgs, IActorOutput, IActorTest, Mediate } from '@comunica/core';
 import { Actor, Mediator } from '@comunica/core';
-import type { Expression, IEvalContext, IInternalEvaluator, TermExpression } from '@comunica/types';
+import type { Expression, ExpressionError, IEvalContext, IInternalEvaluator, TermExpression } from '@comunica/types';
 import type { Algebra as Alg } from '@comunica/utils-algebra';
 
 /**
@@ -33,7 +33,13 @@ export abstract class ActorFunctionFactory<TS = undefined> extends
 }
 
 export interface IExpressionFunction {
-  apply: (evalContext: IEvalContext) => Promise<TermExpression>;
+  /**
+   * Apply the function on the arguments of the given context.
+   * Implementations return expression errors, as the errors they throw fail the query.
+   * @param evalContext The arguments, bindings, and evaluator to apply the function with.
+   * @return The resulting term, or the expression error of the function application.
+   */
+  apply: (evalContext: IEvalContext) => Promise<TermExpression | ExpressionError>;
   /**
    * The arity of the function will be checked when parsing and preparing a function.
    * This allows us to check if the query is correct even before we process any bindings.
@@ -43,7 +49,14 @@ export interface IExpressionFunction {
 
 export interface ITermFunction extends IExpressionFunction {
   supportsTermExpressions: true;
-  applyOnTerms: (args: TermExpression[], exprEval: IInternalEvaluator) => TermExpression;
+  /**
+   * Apply the function on evaluated arguments.
+   * Implementations return expression errors, as the errors they throw fail the query.
+   * @param args The evaluated arguments.
+   * @param exprEval The evaluator to apply the function with.
+   * @return The resulting term, or the expression error of the function application.
+   */
+  applyOnTerms: (args: TermExpression[], exprEval: IInternalEvaluator) => TermExpression | ExpressionError;
 }
 export interface IActionFunctionFactory extends IAction {
   /**

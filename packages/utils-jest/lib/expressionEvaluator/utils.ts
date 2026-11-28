@@ -46,16 +46,21 @@ export type TestTableConfig = ITestTableConfigBase & {
    */
   testArray?: string[][];
   /**
-   * TestTable that will check if a given error is thrown.
+   * TestTable that will check if the evaluation results in an expression error with a given message.
    * Result can be '' if the message doesn't need to be checked.
    */
   errorTable?: string;
+  /**
+   * TestTable that will check if the evaluation rejects with a given message, such as for programming errors.
+   * Result can be '' if the message doesn't need to be checked.
+   */
+  rejectionTable?: string;
   /**
    * The factory that will create the evaluator used for this evaluation.
    */
   exprEvalFactory?: ActorExpressionEvaluatorFactory;
   /**
-   * Test array that will check if a given error is thrown.
+   * Test array that will check if the evaluation results in an expression error with a given message.
    * Result can be '' if the message doesn't need to be checked.
    */
   errorArray?: string[][];
@@ -63,13 +68,19 @@ export type TestTableConfig = ITestTableConfigBase & {
 };
 
 export function runTestTable(arg: TestTableConfig): void {
-  if (!(arg.testTable ?? arg.testArray ?? arg.errorTable ?? arg.errorArray)) {
+  const usesArrays = Boolean(arg.testArray ?? arg.errorArray);
+  const usesTables = Boolean(arg.testTable ?? arg.errorTable ?? arg.rejectionTable);
+  if (!usesArrays && !usesTables) {
     // We throw this error and don't just say all is well because not providing a table is probably a user mistake.
-    throw new Error('Can not test if no testTable, testArray, or errorTable is provided');
+    throw new Error('Can not test if no test, error, or rejection table, or test or error array is provided');
+  }
+  if (usesArrays && usesTables) {
+    // Array tables would silently skip the rows of string tables
+    throw new Error('Can not combine test or error arrays with test, error, or rejection tables');
   }
 
   let testTable: ArrayTable | UnaryTable | BinaryTable | VariableTable;
-  if (arg.testArray ?? arg.errorArray) {
+  if (usesArrays) {
     testTable = new ArrayTable(arg);
   } else if (arg.arity === 1) {
     testTable = new UnaryTable(arg);

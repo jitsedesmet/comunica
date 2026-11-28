@@ -22,7 +22,7 @@ export class TermFunctionXsdToFloat extends TermFunctionBase {
         .onUnary(TypeURL.XSD_STRING, () => (val: StringLiteral) => {
           const result = parseXSDFloat(val.str());
           if (result === undefined) {
-            throw new CastError(val, TypeURL.XSD_FLOAT);
+            return new CastError(val, TypeURL.XSD_FLOAT);
           }
           return float(result);
         }, false)

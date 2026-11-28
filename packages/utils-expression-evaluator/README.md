@@ -30,10 +30,13 @@ $ yarn add @comunica/utils-expression-evaluator
   that resolves the implementation matching the argument types.
 * The type system: `TypeURL`, `TypeAlias`, `KnownLiteralTypes`, `isSubTypeOf` and `typedLiteral`.
 * The operator names known to Comunica: `SparqlOperator`, `NamedOperator`, `KnownOperator` and `GeneralOperator`.
-* `ExpressionError` and its subclasses, together with `isExpressionError` to recognize them.
+* `ExpressionError` (from `@comunica/types`) and its subclasses, together with `isExpressionError` to recognize them.
   These are the errors that are expected during evaluation, and that `FILTER` and `ORDER BY` respond to differently.
+  They are plain values rather than `Error`s, which evaluators and function implementations return and never throw:
+  `valuesOrExpressionError`, `mapUnlessExpressionError`, `effectiveBooleanValue` and `negateBooleanLiteral`
+  propagate them.
 * Lexical form parsers and date arithmetic: `parseDateTime`, `parseDuration`, `toUTCDate`,
-  `addDurationToDateTime`, ...
+  `addDurationToDateTime`, ... The parsers return a `ParseError` for invalid lexical forms.
 * `prepareEvaluatorActionContext`: derives the context entries an evaluator needs from the ones it was given.
 
 ## Layout and control flow
@@ -41,6 +44,7 @@ $ yarn add @comunica/utils-expression-evaluator
 SPARQL algebra expressions are transformed into the internal representation of this package by the
 [`AlgebraTransformer`](../actor-expression-evaluator-factory-default/lib/AlgebraTransformer.ts),
 after which the evaluator recursively evaluates them.
+Function implementations return an `ExpressionError`, while the errors they throw fail the query.
 
 Tests for functions built on these utilities are written as test tables;
 see [`@comunica/utils-jest`](../utils-jest/README.md#expression-evaluation-test-tables).

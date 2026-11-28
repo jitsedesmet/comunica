@@ -31,13 +31,11 @@ async function createAggregator({
   mediatorTermComparatorFactory,
   context,
   distinct,
-  throwError,
 }: {
   expressionEvaluatorFactory: ActorExpressionEvaluatorFactory;
   mediatorTermComparatorFactory: MediatorTermComparatorFactory;
   context: IActionContext;
   distinct: boolean;
-  throwError?: boolean;
 }): Promise<MaxAggregator> {
   return new MaxAggregator(
     await expressionEvaluatorFactory.run({
@@ -46,7 +44,6 @@ async function createAggregator({
     }, undefined),
     distinct,
     await mediatorTermComparatorFactory.mediate({ context }),
-    throwError,
   );
 }
 
@@ -107,6 +104,15 @@ describe('MaxAggregator', () => {
       await expect(runAggregator(aggregator, input)).resolves.toEqual(date('2010-06-21-08:00'));
     });
 
+    it('a list of date bindings with an invalid lexical form, ordered by their string', async() => {
+      const input = [
+        BF.bindings([[ DF.variable('x'), date('abc') ]]),
+        BF.bindings([[ DF.variable('x'), date('2020-01-01') ]]),
+      ];
+
+      await expect(runAggregator(aggregator, input)).resolves.toEqual(date('abc'));
+    });
+
     it('should work with different types', async() => {
       const input = [
         BF.bindings([[ DF.variable('x'), termDouble('11.0') ]]),
@@ -165,43 +171,6 @@ describe('MaxAggregator', () => {
 
     it('with respect to empty input', async() => {
       await expect(runAggregator(aggregator, [])).resolves.toBeUndefined();
-    });
-  });
-
-  // This describe actually tests the error handling of the base aggregator evaluator class
-  describe('when we ask for throwing errors', () => {
-    let aggregator: IBindingsAggregator;
-
-    beforeEach(async() => {
-      aggregator = aggregator = await createAggregator({
-        expressionEvaluatorFactory,
-        mediatorTermComparatorFactory,
-        context,
-        distinct: false,
-        throwError: true,
-      });
-    });
-    it('and the input is empty', async() => {
-      const input: RDF.Bindings[] = [];
-      await expect(runAggregator(aggregator, input)).rejects.toThrow('Empty aggregate expression');
-    });
-
-    it('and the first value errors', async() => {
-      const input = [
-        BF.bindings([[ DF.variable('x'), nonLiteral() ]]),
-        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
-      ];
-      await expect(runAggregator(aggregator, input)).rejects
-        .toThrow('Term with value http://example.org/ has type NamedNode and is not a literal');
-    });
-
-    it('and any value in the stream errors', async() => {
-      const input = [
-        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
-        BF.bindings([[ DF.variable('x'), nonLiteral() ]]),
-      ];
-      await expect(runAggregator(aggregator, input)).rejects
-        .toThrow('Term with value http://example.org/ has type NamedNode and is not a literal');
     });
   });
 });

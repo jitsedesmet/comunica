@@ -13,8 +13,6 @@ import type { IQueryOperationResultBindings, Bindings, IActionContext } from '@c
 import type { Algebra } from '@comunica/utils-algebra';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
-import * as sparqlee from '@comunica/utils-expression-evaluator';
-import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   getMockEEActionContext,
@@ -55,6 +53,8 @@ describe('ActorQueryOperationFilter', () => {
   const truthyExpression = parse('"nonemptystring"');
   const falsyExpression = parse('""');
   const erroringExpression = parse('?a + ?a');
+  // Aggregates can only be evaluated by aggregators
+  const hardErroringExpression = AF.createAggregateExpression('count', AF.createWildcardExpression(), false);
   const unknownExpression = AF.createOperatorExpression('DUMMY', []);
 
   beforeEach(() => {
@@ -180,7 +180,6 @@ describe('ActorQueryOperationFilter', () => {
     });
 
     it('Should log warning for an expressionError', async() => {
-      // The order is very important. This item requires isExpressionError to still have it's right definition.
       const logWarnSpy = jest.spyOn(<any> actor, 'logWarn');
       const op = {
         operation: AF.createFilter(AF.createBgp([]), erroringExpression),
@@ -194,10 +193,10 @@ describe('ActorQueryOperationFilter', () => {
       expect(logWarnSpy).toHaveBeenCalledTimes(3);
       for (const [ index, call ] of logWarnSpy.mock.calls.entries()) {
         if (index === 0) {
-          const dataCB = <() => { error: any; bindings: Bindings }>call[2];
+          const dataCB = <() => { error: string; bindings: Bindings }>call[2];
           const { error, bindings } = dataCB();
           // eslint-disable-next-line jest/no-conditional-expect
-          expect(isExpressionError(error)).toBeTruthy();
+          expect(error).toContain('Argument types not valid');
           // eslint-disable-next-line jest/no-conditional-expect
           expect(bindings).toBe(`{
   "a": "\\"1\\""
@@ -207,11 +206,8 @@ describe('ActorQueryOperationFilter', () => {
     });
 
     it('should emit an error for a hard erroring filter', async() => {
-      Object.defineProperty(sparqlee, 'isExpressionError', { writable: true });
-      // eslint-disable-next-line jest/prefer-spy-on
-      (<any> sparqlee).isExpressionError = jest.fn(() => false);
       const op = {
-        operation: AF.createFilter(AF.createBgp([]), erroringExpression),
+        operation: AF.createFilter(AF.createBgp([]), hardErroringExpression),
         context,
       };
       const output: IQueryOperationResultBindings = <any> await actor.run(op, undefined);

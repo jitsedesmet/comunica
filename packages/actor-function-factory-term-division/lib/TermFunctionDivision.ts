@@ -20,7 +20,7 @@ export class TermFunctionDivision extends TermFunctionBase {
           [ TypeURL.XSD_INTEGER, TypeURL.XSD_INTEGER ],
           () => (left: number, right: number) => {
             if (right === 0) {
-              throw new ExpressionError('Integer division by 0');
+              return new ExpressionError('Integer division by 0');
             }
             return decimal(new BigNumber(left).div(right).toNumber());
           },
@@ -30,7 +30,7 @@ export class TermFunctionDivision extends TermFunctionBase {
           [ TypeURL.XSD_DECIMAL, TypeURL.XSD_DECIMAL ],
           () => (left: number, right: number) => {
             if (right === 0) {
-              throw new ExpressionError('Decimal division by 0');
+              return new ExpressionError('Decimal division by 0');
             }
             return decimal(new BigNumber(left).div(right).toNumber());
           },

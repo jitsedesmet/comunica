@@ -6,8 +6,8 @@ import type * as RDF from '@rdfjs/types';
 export class SampleAggregator extends AggregateEvaluator implements IBindingsAggregator {
   private state: RDF.Term | undefined = undefined;
 
-  public constructor(evaluator: IExpressionEvaluator, distinct: boolean, throwError?: boolean) {
-    super(evaluator, distinct, throwError);
+  public constructor(evaluator: IExpressionEvaluator, distinct: boolean) {
+    super(evaluator, distinct);
   }
 
   public putTerm(term: RDF.Term): void {
@@ -19,7 +19,7 @@ export class SampleAggregator extends AggregateEvaluator implements IBindingsAgg
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return this.state;
   }

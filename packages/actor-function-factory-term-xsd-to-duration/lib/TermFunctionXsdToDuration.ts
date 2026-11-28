@@ -3,6 +3,7 @@ import type { TermExpression } from '@comunica/types';
 import {
   declare,
   DurationLiteral,
+  mapUnlessExpressionError,
   parseDuration,
   TypeURL,
 } from '@comunica/utils-expression-evaluator';
@@ -18,7 +19,7 @@ export class TermFunctionXsdToDuration extends TermFunctionBase {
           // Copy is needed to make sure the dataType is changed, even when the provided type was a subtype
           new DurationLiteral(val.typedValue, val.strValue))
         .onStringly1(() => (val: TermExpression) =>
-          new DurationLiteral(parseDuration(val.str())))
+          mapUnlessExpressionError(parseDuration(val.str()), duration => new DurationLiteral(duration)))
         .collect(),
     });
   }

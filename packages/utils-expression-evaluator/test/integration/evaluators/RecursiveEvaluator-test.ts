@@ -28,8 +28,26 @@ describe('recursive evaluators', () => {
       expect(evaluator.evaluateDirectly(new E.Variable('?a'), bindings)).toEqual(new E.NamedNode('ex:a'));
     });
 
-    it('throws for unbound variables when evaluating directly', () => {
-      expect(() => evaluator.evaluateDirectly(new E.Variable('?a'), BF.bindings())).toThrow(Err.UnboundVariableError);
+    it('returns an error for unbound variables when evaluating directly', () => {
+      expect(evaluator.evaluateDirectly(new E.Variable('?a'), BF.bindings())).toBeInstanceOf(Err.UnboundVariableError);
+    });
+
+    it('returns an error for unbound variables', async() => {
+      await expect(evaluator.evaluatorExpressionEvaluation(new E.Variable('?a'), BF.bindings())).resolves
+        .toBeInstanceOf(Err.UnboundVariableError);
+    });
+
+    it('returns expression errors that functions return', async() => {
+      const error = new Err.ExpressionError('apple');
+      const operator = new E.Operator('apple', [], async() => error);
+      await expect(evaluator.evaluatorExpressionEvaluation(operator, BF.bindings())).resolves.toBe(error);
+    });
+
+    it('rejects errors that functions throw', async() => {
+      const operator = new E.Operator('pear', [], () => {
+        throw new Error('pear');
+      });
+      await expect(evaluator.evaluatorExpressionEvaluation(operator, BF.bindings())).rejects.toThrow('pear');
     });
 
     it('does not evaluate other expressions directly', () => {

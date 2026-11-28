@@ -13,6 +13,7 @@ import { passTestWithSideData } from '@comunica/core';
 import type { IMediatorTypeJoinCoefficients } from '@comunica/mediatortype-join-coefficients';
 import type { Bindings, BindingsStream, IActionContext, IExpressionEvaluator } from '@comunica/types';
 import type { Algebra } from '@comunica/utils-algebra';
+import { bindingsToString } from '@comunica/utils-bindings-factory';
 import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import { NestedLoopJoin } from 'asyncjoin';
 
@@ -105,15 +106,15 @@ export class ActorRdfJoinOptionalNestedLoop extends ActorRdfJoin {
     bindings: Bindings,
     context: IActionContext,
   ): Promise<boolean> {
-    try {
-      return await evaluator.evaluateAsEBV(bindings);
-    } catch (error: unknown) {
-      if (isExpressionError(<Error> error)) {
-        this.logWarn(context, 'Error occurred while evaluating a join expression.', () => ({ error }));
-        return false;
-      }
-      throw error;
+    const result = await evaluator.evaluateAsEBV(bindings);
+    if (isExpressionError(result)) {
+      this.logWarn(context, 'Error occurred while evaluating a join expression.', () => ({
+        error: result.message,
+        bindings: bindingsToString(bindings),
+      }));
+      return false;
     }
+    return result;
   }
 
   protected async getJoinCoefficients(

@@ -2,6 +2,7 @@ import type { MediatorExpressionEvaluatorFactory } from '@comunica/bus-expressio
 import { KeysInitQuery } from '@comunica/context-entries';
 import { Bus } from '@comunica/core';
 import type { ExtensionAggregator, IActionContext, IExtensionAggregator } from '@comunica/types';
+import { ExpressionError } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import {
   BF,
@@ -106,9 +107,7 @@ describe('ActorBindingsAggregatorFactoryExtensions', () => {
 
       it('should log a warning when the aggregate errors', async() => {
         const logWarnSpy = jest.spyOn(<any> actor, 'logWarn');
-        aggregator.put = () => {
-          throw new Error('put error');
-        };
+        aggregator.put = () => new ExpressionError('put error');
         const bindingsAggregator = await actor
           .run({ context, expr: makeNamedAggregate('http://example.org/median', args) }, extensionAggregator);
         await bindingsAggregator.putBindings(BF.bindings([[ DF.variable('x'), DF.literal('1') ]]));

@@ -7,6 +7,7 @@ import {
   dateTime,
   DateTimeLiteral,
   declare,
+  mapUnlessExpressionError,
   parseDateTime,
   TypeURL,
 } from '@comunica/utils-expression-evaluator';
@@ -19,7 +20,7 @@ export class TermFunctionXsdToDatetime extends TermFunctionBase {
       overloads: declare(TypeURL.XSD_DATE_TIME)
         .onUnary(TypeURL.XSD_DATE_TIME, () => (val: DateTimeLiteral) => val)
         .onUnary(TypeURL.XSD_STRING, () => (val: TermExpression) =>
-          dateTime(parseDateTime(val.str()), val.str()), false)
+          mapUnlessExpressionError(parseDateTime(val.str()), date => dateTime(date, val.str())), false)
         .onUnary(TypeURL.XSD_DATE, () => (val: DateLiteral) =>
           new DateTimeLiteral({ ...val.typedValue, hours: 0, minutes: 0, seconds: 0 }))
         .collect(),

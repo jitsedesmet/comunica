@@ -1,10 +1,13 @@
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { Expression, IEvalContext, IInternalEvaluator, TermExpression } from '@comunica/types';
+import type { Expression, ExpressionError, IEvalContext, IInternalEvaluator, TermExpression } from '@comunica/types';
 import type {
   GeneralOperator,
   OverloadTree,
 } from '@comunica/utils-expression-evaluator';
-import { InvalidArgumentTypes,
+import {
+  InvalidArgumentTypes,
+  isExpressionError,
+  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 import type { IExpressionFunction, ITermFunction } from '../ActorFunctionFactory';
 
@@ -15,13 +18,13 @@ import type { IExpressionFunction, ITermFunction } from '../ActorFunctionFactory
 interface BaseFunctionDefinitionArgs {
   arity: number | number[];
   operator: GeneralOperator;
-  apply: (evalContext: IEvalContext) => Promise<TermExpression>;
+  apply: (evalContext: IEvalContext) => Promise<TermExpression | ExpressionError>;
 }
 
 export class ExpressionFunctionBase implements IExpressionFunction {
   protected readonly arity: number | number[];
   public readonly operator: GeneralOperator;
-  public readonly apply: (evalContext: IEvalContext) => Promise<TermExpression>;
+  public readonly apply: (evalContext: IEvalContext) => Promise<TermExpression | ExpressionError>;
 
   public constructor({ arity, operator, apply }: BaseFunctionDefinitionArgs) {
     this.arity = arity;
@@ -39,6 +42,37 @@ export class ExpressionFunctionBase implements IExpressionFunction {
     }
 
     return args.length === this.arity;
+  }
+
+  /**
+   * Evaluate the given arguments, synchronously as long as they are terms or variables, after which the remaining
+   * ones are evaluated concurrently. Functions are strict in their arguments, so the first error is their result.
+   * @param args The argument expressions.
+   * @param exprEval The evaluator.
+   * @param mapping The bindings to evaluate against.
+   * @return The evaluated arguments or the first error among them,
+   * or a promise of either if an argument must be evaluated asynchronously.
+   */
+  public static evaluateArguments(
+    args: Expression[],
+    exprEval: IInternalEvaluator,
+    mapping: IEvalContext['mapping'],
+  ): TermExpression[] | ExpressionError | Promise<TermExpression[] | ExpressionError> {
+    const terms: TermExpression[] = [];
+    for (let index = 0; index < args.length; index++) {
+      const term = exprEval.evaluateDirectly?.(args[index], mapping);
+      if (term === undefined) {
+        return Promise.all([
+          ...terms,
+          ...args.slice(index).map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping)),
+        ]).then(valuesOrExpressionError);
+      }
+      if (isExpressionError(term)) {
+        return term;
+      }
+      terms.push(term);
+    }
+    return terms;
   }
 }
 
@@ -74,53 +108,31 @@ export class TermFunctionBase extends ExpressionFunctionBase implements ITermFun
     super({
       arity,
       operator,
-      apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression> => this.applyOnTerms(
-        TermFunctionBase.evaluateArgumentsDirectly(args, exprEval, mapping) ??
-          await Promise.all(args.map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping))),
-        exprEval,
-      ),
+      apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression | ExpressionError> => {
+        const evaluation = ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
+        const terms = evaluation instanceof Promise ? await evaluation : evaluation;
+        return isExpressionError(terms) ? terms : this.applyOnTerms(terms, exprEval);
+      },
     });
 
     this.overloads = overloads;
   }
 
+  public applyOnTerms(args: TermExpression[], exprEval: IInternalEvaluator): TermExpression | ExpressionError {
+    const implementation = this.overloads.search(
+      args,
+      exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
+      exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
+    );
+    return implementation ? implementation(exprEval)(args) : this.handleInvalidTypes(args);
+  }
+
   /**
-   * Evaluate the given arguments without creating promises, if they are all terms or variables.
-   * @param args The argument expressions.
-   * @param exprEval The evaluator.
-   * @param mapping The bindings to evaluate against.
-   * @return The evaluated arguments, or undefined if they must be evaluated asynchronously.
+   * Create the error for arguments that no overload of this function accepts.
+   * @param args The evaluated arguments.
+   * @return The expression error.
    */
-  public static evaluateArgumentsDirectly(
-    args: Expression[],
-    exprEval: IInternalEvaluator,
-    mapping: IEvalContext['mapping'],
-  ): TermExpression[] | undefined {
-    if (!exprEval.evaluateDirectly) {
-      return undefined;
-    }
-    const terms: TermExpression[] = [];
-    for (const arg of args) {
-      const term = exprEval.evaluateDirectly(arg, mapping);
-      if (!term) {
-        return undefined;
-      }
-      terms.push(term);
-    }
-    return terms;
-  }
-
-  public applyOnTerms(args: TermExpression[], exprEval: IInternalEvaluator): TermExpression {
-    const concreteFunction =
-      this.overloads.search(
-        args,
-        exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider),
-        exprEval.context.getSafe(KeysInitQuery.functionArgumentsCache),
-      ) ?? this.handleInvalidTypes(args);
-    return concreteFunction(exprEval)(args);
-  }
-
-  protected handleInvalidTypes(args: TermExpression[]): never {
-    throw new InvalidArgumentTypes(args, this.operator);
+  protected handleInvalidTypes(args: TermExpression[]): ExpressionError {
+    return new InvalidArgumentTypes(args, this.operator);
   }
 }

@@ -23,13 +23,16 @@ describe('evaluations of \'IN\'', () => {
     notation: Notation.Infix,
     aliases: merge(numeric, bool),
     testTable: `
+      '(1 IN (1))' (true) = true
       1 (2,1,3) = true
       1 (2,1.0,3) = true
       1 (2,3) = false
       1 (?a,1) = true
     `,
     errorTable: `
-      1 (?a) = 'Some argument to IN errorred and none where equal.'
+      1 (?a) = 'Some argument to IN errored and none were equal'
+      1 (2,?a,3,?b) = ') and (Unbound variable'
+      ?a (1) = 'Unbound variable'
     `,
   });
 
@@ -50,7 +53,7 @@ describe('evaluations of \'IN\'', () => {
       1 (?a,1) = false
     `,
     errorTable: `
-      1 (?a) = 'Some argument to IN errorred and none where equal.'
+      1 (?a) = 'Some argument to IN errored and none were equal'
     `,
   });
 });

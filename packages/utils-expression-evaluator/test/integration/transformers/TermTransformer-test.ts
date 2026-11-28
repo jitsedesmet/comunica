@@ -108,6 +108,11 @@ describe('TermTransformer', () => {
         termTransformer.transformRDFTermUnsafe(null);
       }).toThrow(Err.InvalidExpression);
     });
+
+    it('unknown term type', () => {
+      expect(() => termTransformer.transformRDFTermUnsafe(<any> { termType: 'Unknown' }))
+        .toThrow(Err.InvalidExpression);
+    });
   });
 
   describe('ordering literals', () => {
@@ -286,6 +291,10 @@ describe('TermTransformer', () => {
 
       it('datatype: dateTime', () => {
         returnNonLexicalTest('apple', DT.XSD_DATE_TIME);
+      });
+
+      it('datatype: dateTime that JavaScript can parse', () => {
+        returnNonLexicalTest('2022-01-02', DT.XSD_DATE_TIME);
       });
 
       it('datatype: date', () => {

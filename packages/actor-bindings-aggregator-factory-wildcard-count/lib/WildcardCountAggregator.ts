@@ -9,8 +9,8 @@ export class WildcardCountAggregator extends AggregateEvaluator implements IBind
   private readonly bindingValues: Map<string, Set<string>> = new Map();
   private state: number | undefined = undefined;
 
-  public constructor(evaluator: IExpressionEvaluator, distinct: boolean, throwError?: boolean) {
-    super(evaluator, distinct, throwError);
+  public constructor(evaluator: IExpressionEvaluator, distinct: boolean) {
+    super(evaluator, distinct);
   }
 
   public putTerm(_term: RDF.Term): void {
@@ -32,7 +32,7 @@ export class WildcardCountAggregator extends AggregateEvaluator implements IBind
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return typedLiteral(String(this.state), TypeURL.XSD_INTEGER);
   }

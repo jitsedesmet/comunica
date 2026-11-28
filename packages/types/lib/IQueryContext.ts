@@ -1,6 +1,7 @@
 import type * as RDF from '@rdfjs/types';
 import type { ComunicaDataFactory } from './ComunicaDataFactory';
 import type {
+  AsyncExtensionFunction,
   ExistenceResolver,
   ExtensionAggregator,
   ExtensionAggregatorCreator,
@@ -90,10 +91,10 @@ export interface IQueryContextCommon {
   fetch?: typeof fetch;
   recoverBrokenLinks?: boolean;
   readOnly?: boolean;
-  extensionFunctions?: Record<string, (args: RDF.Term[]) => Promise<RDF.Term>>;
+  extensionFunctions?: Record<string, AsyncExtensionFunction>;
   extensionFunctionsAlwaysPushdown?: boolean;
-  extensionFunctionCreator?: (functionNamedNode: RDF.NamedNode)
-  => ((args: RDF.Term[]) => Promise<RDF.Term>) | undefined;
+  extensionFunctionCreator?: (functionNamedNode: RDF.NamedNode) =>
+  AsyncExtensionFunction | undefined | Promise<AsyncExtensionFunction | undefined>;
   extensionAggregators?: Record<string, ExtensionAggregator>;
   extensionAggregatorCreator?: ExtensionAggregatorCreator;
   functionArgumentsCache?: FunctionArgumentsCache;

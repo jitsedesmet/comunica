@@ -392,9 +392,9 @@ describe('evaluation of \'<\'', () => {
         [ '<<( <ex:a> <ex:b> 123 )>>', '<<( <ex:a> <ex:b> 9 )>>', 'false' ],
         [ '<<( <ex:a> <ex:c> 123 )>>', '<<( <ex:a> <ex:b> 9 )>>', 'false' ],
       ],
-      errorTable: `
-        <<( <ex:a> <ex:b> "abc"^^xsd:integer )>> <<( <ex:a> <ex:b> 9 )>> Invalid lexical form,
-      `,
+      errorArray: [
+        [ '<<( <ex:a> <ex:b> "abc"^^xsd:integer )>>', '<<( <ex:a> <ex:b> 9 )>>', 'Invalid lexical form' ],
+      ],
     });
   });
 

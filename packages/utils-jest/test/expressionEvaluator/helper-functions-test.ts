@@ -135,5 +135,10 @@ describe('The Expression evaluator util function', () => {
       await expect(() => (<any> getMockEEFactory()).mediatorQueryOperation.mediate(<IActionQueryOperation> {}))
         .rejects.toThrow('mediatorQueryOperation mock not implemented');
     });
+
+    it('Throws an error on function factory mediator calls when not provided', async() => {
+      await expect(() => (<any> getMockEEFactory()).mediatorFunctionFactory.mediate({}))
+        .rejects.toThrow('mediatorFunctionFactory mock not implemented');
+    });
   });
 });

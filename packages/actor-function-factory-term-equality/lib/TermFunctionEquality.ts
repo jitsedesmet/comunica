@@ -1,6 +1,6 @@
 import { TermFunctionBase } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { IInternalEvaluator, TermExpression } from '@comunica/types';
+import type { ExpressionError, IInternalEvaluator, TermExpression } from '@comunica/types';
 import type {
   BooleanLiteral,
   DateTimeLiteral,
@@ -18,9 +18,9 @@ import {
   defaultedDateTimeRepresentation,
   defaultedDayTimeDurationRepresentation,
   defaultedYearMonthDurationRepresentation,
-  InvalidLexicalForm,
-  nonLexicalComparisonHandler,
-  NonLexicalLiteral,
+  compareLiterals,
+  isExpressionError,
+  nonLexicalComparisonError,
   RDFEqualTypeError,
   SparqlOperator,
   toUTCDate,
@@ -72,18 +72,7 @@ export class TermFunctionEquality extends TermFunctionBase {
         })
         .set(
           [ 'quad', 'quad' ],
-          exprEval => ([ left, right ]) =>
-            bool(
-              (<BooleanLiteral> this.applyOnTerms([ (<Quad> left).subject, (<Quad> right).subject ], exprEval))
-                .coerceEBV() &&
-          (<BooleanLiteral> this.applyOnTerms([ (<Quad> left).predicate, (<Quad> right).predicate ], exprEval))
-            .coerceEBV() &&
-          (<BooleanLiteral> this.applyOnTerms([ (<Quad> left).object, (<Quad> right).object ], exprEval))
-            .coerceEBV() &&
-          (<BooleanLiteral> this.applyOnTerms([ (<Quad> left).graph, (<Quad> right).graph ], exprEval))
-            .coerceEBV(),
-            )
-          ,
+          exprEval => ([ left, right ]: [Quad, Quad]) => this.quadEquality(left, right, exprEval),
           false,
         )
         .set(
@@ -94,12 +83,15 @@ export class TermFunctionEquality extends TermFunctionBase {
             const val = left.equals(right);
             if (!val && (left.termType === 'Literal') && (right.termType === 'Literal')) {
               if (!exprEval.context.get(KeysExpressionEvaluator.fullTermComparison)) {
-                // Throw for two lexical but incompatible term types
+                // Error for two lexical but incompatible term types
                 // e.g. `1` and `"string"` or `"a"^^ex:unknown` and `"b"^^ex:unknown`
-                throw new RDFEqualTypeError([ _left, _right ]);
+                return new RDFEqualTypeError([ _left, _right ]);
               }
-              // Throw if any are nonLexical, unless when it is allowed.
-              this.nonLexicalCheck(exprEval, _left, _right);
+              // Error if any are nonLexical, unless when it is allowed.
+              const nonLexicalError = nonLexicalComparisonError(exprEval, [ _left, _right ]);
+              if (nonLexicalError) {
+                return nonLexicalError;
+              }
             }
             return bool(val);
           },
@@ -131,37 +123,32 @@ export class TermFunctionEquality extends TermFunctionBase {
   }
 
   /**
-   * Compare the value of two literals, given a comparator, comparator defaults to JS `=`.
+   * Compare the value of two literals, given a comparator, which defaults to JS `=`.
+   * @param exprEval The evaluator.
+   * @param comparator The comparator of literals that are not non-lexical.
+   * @return The implementation that compares two literals.
    */
   private literalEquality<LiteralType extends Literal<ISerializable>>(
     exprEval: IInternalEvaluator,
     comparator: (arg: Tuple<LiteralType>) => boolean = ([ left, right ]) => left.typedValue === right.typedValue,
-  ): ([ left, right ]: Tuple<LiteralType>) => BooleanLiteral {
-    return (args: Tuple<LiteralType>) => bool(this.nonLexicalWrapper<LiteralType>(
-      exprEval,
-      comparator,
-    )(args));
+  ): (literals: Tuple<LiteralType>) => BooleanLiteral | ExpressionError {
+    return literals => compareLiterals(exprEval, literals, comparator, order => order === 0);
   }
 
-  private nonLexicalWrapper<LiteralType extends Literal<ISerializable>>(
-    exprEval: IInternalEvaluator,
-    comparator: (args: Tuple<LiteralType>) => boolean,
-  ): (args: Tuple<LiteralType>) => boolean {
-    return ([ left, right ]: Tuple<LiteralType>) => {
-      const nonLexicalCompareResult = nonLexicalComparisonHandler(exprEval, left, right);
-      if (nonLexicalCompareResult !== undefined) {
-        return nonLexicalCompareResult === 0;
+  /**
+   * Compare two quads by comparing their components, which errors if comparing a component errors.
+   * @param left The left quad.
+   * @param right The right quad.
+   * @param exprEval The evaluator.
+   * @return If the quads are equal, or the error of comparing their components.
+   */
+  private quadEquality(left: Quad, right: Quad, exprEval: IInternalEvaluator): TermExpression | ExpressionError {
+    for (const component of <const> [ 'subject', 'predicate', 'object', 'graph' ]) {
+      const componentEquality = this.applyOnTerms([ left[component], right[component] ], exprEval);
+      if (isExpressionError(componentEquality) || !(<BooleanLiteral> componentEquality).typedValue) {
+        return componentEquality;
       }
-      return comparator([ left, right ]);
-    };
-  }
-
-  private nonLexicalCheck(exprEval: IInternalEvaluator, a: TermExpression, b: TermExpression): void {
-    const nonLexical = [ a, b ].find(arg => arg instanceof NonLexicalLiteral);
-    if (nonLexical && !exprEval.context.get(KeysExpressionEvaluator.nonLexicalComparison)) {
-      throw new InvalidLexicalForm(
-        nonLexical.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)),
-      );
     }
+    return bool(true);
   }
 }

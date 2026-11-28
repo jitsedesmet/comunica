@@ -9,7 +9,6 @@ import type { IActionContext } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import type { Algebra } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
-import * as sparqlee from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   getMockEEActionContext,
@@ -406,14 +405,33 @@ describe('ActorQueryOperationOrderBySparqlee', () => {
       ]);
     });
 
-    it('should emit an error on a hard erroring expression', async() => {
-      // Mock the expression error test so we can force 'a programming error' and test the branch
+    it('should emit an error when comparing terms throws', async() => {
+      const throwingComparatorFactory: any = {
+        mediate: async() => ({
+          orderTypes() {
+            throw new Error('incomparable');
+          },
+        }),
+      };
+      actor = new ActorQueryOperationOrderBy({
+        name: 'actor',
+        bus,
+        mediatorQueryOperation,
+        mediatorExpressionEvaluatorFactory,
+        mediatorTermComparatorFactory: throwingComparatorFactory,
+      });
+      for (const expressions of [[ orderA ], [ orderA, orderB ]]) {
+        const op: any = { operation: { type: 'orderby', input: {}, expressions }, context };
+        const output = await actor.run(op, undefined);
+        await expect(arrayifyStream(getSafeBindings(output).bindingsStream)).rejects.toThrow('incomparable');
+      }
+    });
 
-      Object.defineProperty(sparqlee, 'isExpressionError', { writable: true });
-      // eslint-disable-next-line jest/prefer-spy-on
-      (<any>sparqlee).isExpressionError = jest.fn(() => false);
+    it('should emit an error on a hard erroring expression', async() => {
+      // Aggregates can only be evaluated by aggregators
+      const hardErroringExpression = AF.createAggregateExpression('count', AF.createWildcardExpression(), false);
       const op: any = {
-        operation: { type: 'orderby', input: {}, expressions: [ orderB ]},
+        operation: { type: 'orderby', input: {}, expressions: [ hardErroringExpression ]},
         context,
       };
       const output = <any> await actor.run(op, undefined);

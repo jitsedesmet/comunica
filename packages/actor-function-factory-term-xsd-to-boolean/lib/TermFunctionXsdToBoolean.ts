@@ -1,6 +1,7 @@
 import { TermFunctionBase } from '@comunica/bus-function-factory';
 import type { TermExpression } from '@comunica/types';
 import type {
+  BooleanLiteral,
   NumericLiteral,
 } from '@comunica/utils-expression-evaluator';
 import {
@@ -17,7 +18,7 @@ export class TermFunctionXsdToBoolean extends TermFunctionBase {
       operator: TypeURL.XSD_BOOLEAN,
       overloads: declare(TypeURL.XSD_BOOLEAN)
         .onNumeric1(() => (val: NumericLiteral) => bool(val.coerceEBV()), true)
-        .onUnary(TypeURL.XSD_BOOLEAN, () => (val: TermExpression) => bool(val.coerceEBV()), true)
+        .onUnary(TypeURL.XSD_BOOLEAN, () => (val: BooleanLiteral) => bool(val.coerceEBV()), true)
         .onUnary(TypeURL.XSD_STRING, () => (val: TermExpression) => {
           switch (val.str()) {
             case 'true':
@@ -29,7 +30,7 @@ export class TermFunctionXsdToBoolean extends TermFunctionBase {
             case '0':
               return bool(false);
             default:
-              throw new CastError(val, TypeURL.XSD_BOOLEAN);
+              return new CastError(val, TypeURL.XSD_BOOLEAN);
           }
         }, false)
         .collect(),

@@ -327,4 +327,14 @@ describe('the paths that short-circuit the lesser-than operator', () => {
       expect(evaluator.orderTypes(other, DF.variable('v'))).toBe(general(other, DF.variable('v')));
     }
   });
+
+  it('throws for terms that the operator cannot compare', () => {
+    const evaluator = new TermComparatorExpressionEvaluator(
+      getMockInternalEvaluator(),
+      new TermFunctionEquality(),
+      <any> { applyOnTerms: () => new Eval.ExpressionError('incomparable') },
+    );
+    expect(() => evaluator.orderTypes(DF.literal('a'), DF.literal('b')))
+      .toThrow('The terms cannot be compared: incomparable');
+  });
 });

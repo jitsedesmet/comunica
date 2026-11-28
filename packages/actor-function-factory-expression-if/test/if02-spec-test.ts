@@ -36,6 +36,8 @@ describe('We should respect the if02 spec', () => {
     operation: 'IF',
     errorTable: `
     '1/0' false true = 'Integer division by 0'
+    true '1/0' false = 'Integer division by 0'
+    false true '1/0' = 'Integer division by 0'
     `,
   });
 });

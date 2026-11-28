@@ -1,4 +1,5 @@
 import { stringToTermPrefix, template } from './Aliases';
+import type { IGeneralEvaluationArg } from './generalEvaluation';
 import { generalErrorEvaluation, generalEvaluate } from './generalEvaluation';
 import type { TestTableConfig } from './utils';
 
@@ -29,70 +30,89 @@ type Row = string[];
  * `
  */
 abstract class Table<RowType extends Row> {
-  protected abstract readonly parser: TableParser<RowType>;
-  protected abstract readonly def: TestTableConfig;
+  /**
+   * The rows that must evaluate to the term at their end.
+   */
+  protected readonly resultRows: RowType[];
+  /**
+   * The rows that must evaluate to an expression error with the message at their end.
+   */
+  protected readonly errorRows: RowType[];
+  /**
+   * The rows whose evaluation must reject with the message at their end.
+   */
+  protected readonly rejectionRows: RowType[];
 
-  public abstract test(): void;
+  /**
+   * @param def The configuration of the tests.
+   * @param parser The parser of the tables of the configuration, or undefined to take its arrays.
+   */
+  protected constructor(protected readonly def: TestTableConfig, parser?: TableParser<RowType>) {
+    this.resultRows = parser ? parser.parseTable(def.testTable) : <RowType[]> (def.testArray ?? []);
+    this.errorRows = parser ? parser.parseTable(def.errorTable) : <RowType[]> (def.errorArray ?? []);
+    this.rejectionRows = parser?.parseTable(def.rejectionTable) ?? [];
+  }
+
+  public test(): void {
+    const { operation } = this.def;
+    const aliases = this.def.aliases ?? {};
+    const formatWithAliases = (row: RowType): string =>
+      this.format(operation, <RowType> row.map(element => aliases[element] || element));
+    for (const row of this.resultRows) {
+      const result = row.at(-1)!;
+      test(`${this.format(operation, row)} should return ${result}`, async() => {
+        await this.testExpression(formatWithAliases(row), result);
+      });
+    }
+    for (const row of this.errorRows) {
+      test(`${this.format(operation, row)} should error`, async() => {
+        await this.testErrorExpression(formatWithAliases(row), row.at(-1)!);
+      });
+    }
+    for (const row of this.rejectionRows) {
+      test(`${this.format(operation, row)} should reject`, async() => {
+        await this.testRejectingExpression(formatWithAliases(row), row.at(-1)!);
+      });
+    }
+  }
 
   protected async testExpression(expr: string, result: string): Promise<void> {
-    const { config, additionalPrefixes, exprEvalFactory } = this.def;
     const aliases = this.def.aliases ?? {};
-    result = aliases[result] || result;
-    const evaluated = await generalEvaluate({
-      expression: template(expr, additionalPrefixes),
-      generalEvaluationConfig: config,
-      exprEvalFactory,
-      toAlgebraParse: this.def.toAlgebraParse,
-    });
-    expect(evaluated.asyncResult).toEqual(stringToTermPrefix(result, additionalPrefixes));
+    const evaluated = await generalEvaluate(this.evaluationArgument(expr));
+    expect(evaluated).toEqual(stringToTermPrefix(aliases[result] || result, this.def.additionalPrefixes));
   }
 
   protected async testErrorExpression(expr: string, error: string): Promise<void> {
-    const { config, additionalPrefixes, exprEvalFactory } = this.def;
-    const result = await generalErrorEvaluation({
+    const result = await generalErrorEvaluation(this.evaluationArgument(expr));
+    expect(result).toBeDefined();
+    expect(result!.message).toContain(error);
+  }
+
+  protected async testRejectingExpression(expr: string, error: string): Promise<void> {
+    await expect(generalErrorEvaluation(this.evaluationArgument(expr))).rejects.toThrow(error);
+  }
+
+  /**
+   * Describe the evaluation of an expression, according to the configuration of the tests.
+   * @param expr The expression.
+   * @return The description of the evaluation.
+   */
+  private evaluationArgument(expr: string): IGeneralEvaluationArg {
+    const { config, additionalPrefixes, exprEvalFactory, toAlgebraParse } = this.def;
+    return {
       expression: template(expr, additionalPrefixes),
       generalEvaluationConfig: config,
       exprEvalFactory,
-      toAlgebraParse: this.def.toAlgebraParse,
-    });
-    expect(result).toBeDefined();
-    expect(() => {
-      throw result?.asyncError;
-    }).toThrow(error);
+      toAlgebraParse,
+    };
   }
 
   protected abstract format(operation: string, row: RowType): string;
 }
 
 export class VariableTable extends Table<string[]> {
-  protected readonly parser: TableParser<string[]>;
-  protected readonly def: TestTableConfig;
   public constructor(def: TestTableConfig) {
-    super();
-    this.def = def;
-    this.parser = new VariableTableParser(def.testTable, def.errorTable);
-  }
-
-  public test(): void {
-    for (const row of this.parser.table) {
-      const result = row.at(-1);
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should return ${result}`, async() => {
-        const expr = this.format(operation, row.map(el => aliases[el] || el));
-        await this.testExpression(expr, result!);
-      });
-    }
-
-    for (const row of this.parser.errorTable) {
-      const error = row.at(-1);
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should error`, async() => {
-        const expr = this.format(operation, row.map(el => aliases[el] || el));
-        await this.testErrorExpression(expr, error!);
-      });
-    }
+    super(def, new VariableTableParser());
   }
 
   protected format(operation: string, row: string[]): string {
@@ -104,34 +124,8 @@ export class VariableTable extends Table<string[]> {
 }
 
 export class UnaryTable extends Table<[string, string]> {
-  protected readonly parser: TableParser<[string, string]>;
-  protected readonly def: TestTableConfig;
   public constructor(def: TestTableConfig) {
-    super();
-    this.def = def;
-    this.parser = new UnaryTableParser(def.testTable, def.errorTable);
-  }
-
-  public test(): void {
-    for (const row of this.parser.table) {
-      const [ _, result ] = row;
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should return ${result}`, async() => {
-        const expr = this.format(operation, <[string, string]> row.map(el => aliases[el] || el));
-        await this.testExpression(expr, result);
-      });
-    }
-
-    for (const row of this.parser.errorTable) {
-      const [ _, error ] = row;
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should error`, async() => {
-        const expr = this.format(operation, <[string, string]> row.map(el => aliases[el] || el));
-        await this.testErrorExpression(expr, error);
-      });
-    }
+    super(def, new UnaryTableParser());
   }
 
   protected format(operation: string, row: [string, string]): string {
@@ -146,34 +140,8 @@ export class UnaryTable extends Table<[string, string]> {
 }
 
 export class BinaryTable extends Table<[string, string, string]> {
-  protected readonly parser: TableParser<[string, string, string]>;
-  protected readonly def: TestTableConfig;
   public constructor(def: TestTableConfig) {
-    super();
-    this.def = def;
-    this.parser = new BinaryTableParser(def.testTable, def.errorTable);
-  }
-
-  public test(): void {
-    for (const row of this.parser.table) {
-      const result = row[2];
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should return ${result}`, async() => {
-        const expr = this.format(operation, <[string, string, string]> row.map(el => aliases[el] || el));
-        await this.testExpression(expr, result);
-      });
-    }
-
-    for (const row of this.parser.errorTable) {
-      const error = row[2];
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should error`, async() => {
-        const expr = this.format(operation, <[string, string, string]> row.map(el => aliases[el] || el));
-        await this.testErrorExpression(expr, error);
-      });
-    }
+    super(def, new BinaryTableParser());
   }
 
   protected format(operation: string, row: [string, string, string]): string {
@@ -188,34 +156,8 @@ export class BinaryTable extends Table<[string, string, string]> {
 }
 
 export class ArrayTable extends Table<string[]> {
-  protected readonly parser: TableParser<[]>;
-  protected readonly def: TestTableConfig;
   public constructor(def: TestTableConfig) {
-    super();
-    this.def = def;
-    this.parser = <any> undefined;
-  }
-
-  public test(): void {
-    for (const row of this.def.testArray ?? []) {
-      const result = row.at(-1);
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should return ${result}`, async() => {
-        const expr = this.format(operation, row.map(el => aliases[el] || el));
-        await this.testExpression(expr, result!);
-      });
-    }
-
-    for (const row of this.def.errorArray ?? []) {
-      const error = row.at(-1);
-      const { operation } = this.def;
-      const aliases = this.def.aliases ?? {};
-      test(`${this.format(operation, row)} should error`, async() => {
-        const expr = this.format(operation, <[string, string, string]> row.map(el => aliases[el] || el));
-        await this.testErrorExpression(expr, error!);
-      });
-    }
+    super(def);
   }
 
   protected format(operation: string, row: string[]): string {
@@ -230,16 +172,13 @@ export class ArrayTable extends Table<string[]> {
 }
 
 abstract class TableParser<RowType extends Row> {
-  public readonly table: RowType[];
-  public readonly errorTable: RowType[];
-
-  public constructor(table?: string, errTable?: string) {
-    this.table = table ?
-      this.splitTable(table).map(row => this.parseRow(row)) :
-        [];
-    this.errorTable = (errTable) ?
-      this.splitTable(errTable).map(r => this.parseRow(r)) :
-        [];
+  /**
+   * Parse the rows of a table.
+   * @param table The table, if any.
+   * @return The rows of the table.
+   */
+  public parseTable(table?: string): RowType[] {
+    return table ? this.splitTable(table).map(row => this.parseRow(row)) : [];
   }
 
   protected abstract parseRow(row: string): RowType;

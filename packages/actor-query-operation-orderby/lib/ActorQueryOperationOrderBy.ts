@@ -59,14 +59,12 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
     let index = 0;
     const evaluate = async(evaluator: IExpressionEvaluator, bindings: Bindings): Promise<Term | undefined> => {
       try {
-        return await evaluator.evaluate(bindings);
+        const result = await evaluator.evaluate(bindings);
+        // Expression errors are ordered like unbound values.
+        return isExpressionError(result) ? undefined : result;
       } catch (error: unknown) {
-        // We ignore all Expression errors.
         // Other errors (likely programming mistakes) are still propagated.
-        // I can't recall where this is defined in the spec.
-        if (!isExpressionError(<Error> error)) {
-          bindingsStream.emit('error', error);
-        }
+        bindingsStream.emit('error', error);
       }
     };
 

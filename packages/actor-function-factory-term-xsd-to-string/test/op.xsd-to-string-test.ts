@@ -1,8 +1,17 @@
 import {
+  BlankNode,
+  DefaultGraph,
+  InvalidArgumentTypes,
+  NamedNode,
+  Quad,
+} from '@comunica/utils-expression-evaluator';
+import {
+  getMockInternalEvaluator,
   runFuncTestTable,
   Notation,
 } from '@comunica/utils-jest';
 import { ActorFunctionFactoryTermXsdToString } from '../lib';
+import { TermFunctionXsdToString } from '../lib/TermFunctionXsdToString';
 
 describe('to string', () => {
   runFuncTestTable({
@@ -108,5 +117,18 @@ describe('to string', () => {
         "-INF"^^xsd:float = "-INF"
         "NaN"^^xsd:float = "NaN"
       `,
+  });
+});
+
+describe('TermFunctionXsdToString', () => {
+  const exampleNode = new NamedNode('ex:a');
+
+  it.each([
+    [ 'blank nodes', new BlankNode('b') ],
+    [ 'quads', new Quad(exampleNode, exampleNode, exampleNode, new DefaultGraph()) ],
+    [ 'quads with blank nodes', new Quad(new BlankNode('b'), exampleNode, exampleNode, new DefaultGraph()) ],
+  ])('returns an error for %s, which have no string form', (_, term) => {
+    expect(new TermFunctionXsdToString().applyOnTerms([ term ], getMockInternalEvaluator()))
+      .toBeInstanceOf(InvalidArgumentTypes);
   });
 });

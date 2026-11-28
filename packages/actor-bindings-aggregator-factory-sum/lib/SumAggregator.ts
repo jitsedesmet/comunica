@@ -1,8 +1,8 @@
 import { AggregateEvaluator } from '@comunica/bus-bindings-aggregator-factory';
 import type { ITermFunction } from '@comunica/bus-function-factory';
-import type { ComunicaDataFactory, IExpressionEvaluator } from '@comunica/types';
+import type { ComunicaDataFactory, ExpressionError, IExpressionEvaluator } from '@comunica/types';
 import type { NumericLiteral } from '@comunica/utils-expression-evaluator';
-import { typedLiteral, TypeURL } from '@comunica/utils-expression-evaluator';
+import { isExpressionError, typedLiteral, TypeURL } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 
 type SumState = NumericLiteral;
@@ -15,27 +15,25 @@ export class SumAggregator extends AggregateEvaluator {
     distinct: boolean,
     private readonly dataFactory: ComunicaDataFactory,
     private readonly additionFunction: ITermFunction,
-    throwError?: boolean,
   ) {
-    super(evaluator, distinct, throwError);
+    super(evaluator, distinct);
   }
 
   public override emptyValueTerm(): RDF.Term {
     return typedLiteral('0', TypeURL.XSD_INTEGER);
   }
 
-  public putTerm(term: RDF.Term): void {
-    if (this.state === undefined) {
-      this.state = this.termToNumericOrError(term);
-    } else {
-      const internalTerm = this.termToNumericOrError(term);
-      this.state = <NumericLiteral> this.additionFunction.applyOnTerms([ this.state, internalTerm ], this.evaluator);
+  public putTerm(term: RDF.Term): void | ExpressionError {
+    const sum = this.addToSum(this.state, term, this.additionFunction);
+    if (isExpressionError(sum)) {
+      return sum;
     }
+    this.state = sum;
   }
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return this.state.toRDF(this.dataFactory);
   }

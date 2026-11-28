@@ -1,5 +1,6 @@
 import { ActionContextKey, CONTEXT_KEY_LOGGER } from '@comunica/core';
 import type {
+  AsyncExtensionFunction,
   AsyncExtensionFunctionCreator,
   Bindings,
   ExistenceResolver,
@@ -235,9 +236,10 @@ export const KeysInitQuery = {
     '@comunica/actor-init-query:queryTimestampHighResolution',
   ),
   /**
-   * @range {functionNamedNode: RDF.NamedNode) => ((args: RDF.Term[]) => Promise<RDF.Term>) | undefined}
+   * @range {functionNamedNode: RDF.NamedNode) => AsyncExtensionFunction | undefined}
    * Extension function creator for a given function IRI.
-   * Returned value should be an async function implementation.
+   * Returned value should be an async function implementation,
+   * which may return an `ExpressionError` to have its call treated as a SPARQL error.
    * Undefined may be returned if no implementation exists for the given function IRI.
    *
    * The dictionary-based extensionFunctions context entry may be used instead, but not simultaneously.
@@ -247,13 +249,14 @@ export const KeysInitQuery = {
   ),
   /**
    * Dictionary of extension functions.
-   * Key is the IRI of the function, and value is the async function implementation.
+   * Key is the IRI of the function, and value is the async function implementation,
+   * which may return an `ExpressionError` to have its call treated as a SPARQL error.
    *
    * The callback-based extensionFunctionCreator context entry may be used instead, but not simultaneously.
    */
-  extensionFunctions: new ActionContextKey<
-  Record<string, (args: RDF.Term[]) => Promise<RDF.Term>>
-    >('@comunica/actor-init-query:extensionFunctions'),
+  extensionFunctions: new ActionContextKey<Record<string, AsyncExtensionFunction>>(
+    '@comunica/actor-init-query:extensionFunctions',
+  ),
   /**
    * If extension functions must always be pushed down to sources that support expressions,
    * even if those sources to not explicitly declare support for these extension functions.

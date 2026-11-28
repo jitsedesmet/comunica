@@ -2,6 +2,7 @@ import type { ISuperTypeProvider } from '@comunica/types';
 import { getMockSuperTypeProvider } from '@comunica/utils-jest';
 import { DataFactory } from 'rdf-data-factory';
 import {
+  BlankNode,
   TypeURL,
   DoubleLiteral,
   FloatLiteral,
@@ -14,6 +15,10 @@ import {
 const DF = new DataFactory();
 
 describe('Term', () => {
+  it('throws for the string form of terms that have none', () => {
+    expect(() => new BlankNode('b').str()).toThrow('Term of type blankNode has no string form');
+  });
+
   describe('has isNonLexicalLiteral function', () => {
     it('detects nonLexicalLiterals', () => {
       const superTypeProvider: ISuperTypeProvider = getMockSuperTypeProvider();

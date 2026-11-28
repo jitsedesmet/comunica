@@ -1,7 +1,16 @@
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import type { MediatorQueryOperation } from '@comunica/bus-query-operation';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { ComunicaDataFactory, Expression, IActionContext, TermExpression } from '@comunica/types';
+import type {
+  ComunicaDataFactory,
+  ExistenceExpression,
+  Expression,
+  ExpressionError,
+  IActionContext,
+  OperatorExpression,
+  TermExpression,
+  VariableExpression,
+} from '@comunica/types';
 import { ExpressionType } from '@comunica/types';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import type { BindingsFactory } from '@comunica/utils-bindings-factory';
@@ -16,16 +25,6 @@ import { AlgebraTransformer } from './AlgebraTransformer';
 export class InternalEvaluator {
   public readonly transformer: AlgebraTransformer;
 
-  private readonly subEvaluators:
-  Record<ExpressionType, (expr: Expression, mapping: RDF.Bindings) => Promise<Eval.Term> | Eval.Term> =
-      {
-        [ExpressionType.Term]: (expr, _mapping) => this.term(<Eval.Term> expr),
-        [ExpressionType.Variable]: (expr, mapping) => this.variable(<Eval.Variable> expr, mapping),
-        [ExpressionType.Operator]: (expr, mapping) => this.evalFunction(<Eval.Operator> expr, mapping),
-        [ExpressionType.Existence]: (expr, mapping) => this.evalExistence(<Eval.Existence> expr, mapping),
-        [ExpressionType.Aggregate]: (_expr, _mapping) => this.evalAggregate(),
-      };
-
   public constructor(
     public readonly context: IActionContext,
     mediatorFunctionFactory: MediatorFunctionFactory,
@@ -38,34 +37,53 @@ export class InternalEvaluator {
     );
   }
 
-  public async evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings): Promise<TermExpression> {
-    return this.subEvaluators[expr.expressionType](expr, mapping);
+  /**
+   * Evaluate the given expression.
+   * @param expr The expression to evaluate.
+   * @param mapping The bindings to evaluate against.
+   * @return The evaluated term, or the error of the expression.
+   */
+  public evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings):
+  Promise<TermExpression | ExpressionError> {
+    // This is no async function, as that would wrap the promise of each function application in another promise,
+    // so errors that are thrown synchronously are rejected explicitly.
+    try {
+      switch (expr.expressionType) {
+        case ExpressionType.Term:
+          return Promise.resolve(expr);
+        case ExpressionType.Variable:
+          return Promise.resolve(this.variable(expr, mapping));
+        case ExpressionType.Operator:
+          return this.evalFunction(expr, mapping);
+        case ExpressionType.Existence:
+          return this.evalExistence(expr, mapping);
+        case ExpressionType.Aggregate:
+          return this.evalAggregate();
+      }
+    } catch (error: unknown) {
+      return Promise.reject(error);
+    }
   }
 
-  public evaluateDirectly(expr: Expression, mapping: RDF.Bindings): TermExpression | undefined {
+  public evaluateDirectly(expr: Expression, mapping: RDF.Bindings): TermExpression | ExpressionError | undefined {
     if (expr.expressionType === ExpressionType.Term) {
       return expr;
     }
     if (expr.expressionType === ExpressionType.Variable) {
-      return this.variable(<Eval.Variable> expr, mapping);
+      return this.variable(expr, mapping);
     }
     return undefined;
   }
 
-  private term(expr: Eval.Term): Eval.Term {
-    return expr;
-  }
-
-  private variable(expr: Eval.Variable, mapping: RDF.Bindings): Eval.Term {
+  private variable(expr: VariableExpression, mapping: RDF.Bindings): Eval.Term | ExpressionError {
     const term = mapping.get(expr.name.slice(1));
     if (!term) {
-      throw new Eval.UnboundVariableError(expr.name, mapping);
+      return new Eval.UnboundVariableError(expr.name);
     }
     return this.transformer.transformRDFTermUnsafe(term);
   }
 
-  private async evalFunction(expr: Eval.Operator, mapping: RDF.Bindings):
-  Promise<Eval.Term> {
+  private evalFunction(expr: OperatorExpression, mapping: RDF.Bindings): Promise<TermExpression | ExpressionError> {
     return expr.apply({
       args: expr.args,
       mapping,
@@ -73,11 +91,14 @@ export class InternalEvaluator {
     });
   }
 
-  private async evalExistence(expr: Eval.Existence, mapping: RDF.Bindings): Promise<Eval.Term> {
+  private async evalExistence(expr: ExistenceExpression, mapping: RDF.Bindings): Promise<Eval.Term | ExpressionError> {
     // A resolver takes over the whole expression, including its `not` flag, so nothing is materialized here.
     const existenceResolver = this.context.get(KeysExpressionEvaluator.existenceResolver);
     if (existenceResolver) {
-      return new Eval.BooleanLiteral(await existenceResolver(expr.expression, mapping));
+      return Eval.mapUnlessExpressionError(
+        await existenceResolver(expr.expression, mapping),
+        exists => new Eval.BooleanLiteral(exists),
+      );
     }
 
     const dataFactory: ComunicaDataFactory = this.context.getSafe(KeysInitQuery.dataFactory);

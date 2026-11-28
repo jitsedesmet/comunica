@@ -2,6 +2,7 @@ import type { Algebra } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
 import type { LRUCache } from 'lru-cache';
 import type { ComunicaDataFactory } from './ComunicaDataFactory';
+import type { ExpressionError } from './ExpressionError';
 import type { IActionContext } from './IActionContext';
 
 export interface ITimeZoneRepresentation {
@@ -38,13 +39,19 @@ export interface IYearMonthDurationRepresentation {
 
 export type IDurationRepresentation = IYearMonthDurationRepresentation & IDayTimeDurationRepresentation;
 export type IDateTimeRepresentation = IDateRepresentation & ITimeRepresentation;
-export type AsyncExtensionFunction = (args: RDF.Term[]) => Promise<RDF.Term>;
+/**
+ * The implementation of an extension function.
+ * Return an {@link ExpressionError} to have the function call treated as a SPARQL error, for example so that `FILTER`
+ * drops the bindings, while thrown errors are reported as an `ExtensionFunctionError` that fails the query.
+ */
+export type AsyncExtensionFunction = (args: RDF.Term[]) => Promise<RDF.Term | ExpressionError>;
 export type AsyncExtensionFunctionCreator = (functionNamedNode: RDF.NamedNode) =>
 Promise<AsyncExtensionFunction | undefined>;
 
 /**
  * The aggregator of an extension aggregate for a single group.
- * Errors thrown by it, and errors evaluating the arguments of the aggregate call, leave the result unbound.
+ * An {@link ExpressionError} that it returns, or that evaluating the arguments of the aggregate call results in,
+ * leaves the result unbound, while errors it throws are reported as an `ExtensionFunctionError` that fails the query.
  */
 export interface IExtensionAggregator {
   /**
@@ -52,12 +59,14 @@ export interface IExtensionAggregator {
    * Solutions for which an argument uses an unbound variable are skipped.
    * If the aggregate is called with DISTINCT, each distinct list of arguments is only put once.
    * @param args the evaluated arguments.
+   * @return Nothing, or an expression error to leave the result unbound.
    */
-  put: (args: RDF.Term[]) => void | Promise<void>;
+  put: (args: RDF.Term[]) => void | ExpressionError | Promise<void | ExpressionError>;
   /**
-   * The result of aggregating all arguments that have been put, or undefined to leave the result unbound.
+   * The result of aggregating all arguments that have been put.
+   * @return The result, or undefined or an expression error to leave the result unbound.
    */
-  result: () => RDF.Term | undefined | Promise<RDF.Term | undefined>;
+  result: () => RDF.Term | undefined | ExpressionError | Promise<RDF.Term | undefined | ExpressionError>;
 }
 /**
  * Creates the aggregator of an extension aggregate for a single group.
@@ -76,13 +85,13 @@ export type ExtensionAggregatorCreator = (aggregateNamedNode: RDF.NamedNode) => 
  * The resolver receives the expression as it appears in the algebra, so it is responsible for both
  * materializing `expression.input` against the bindings (see `materializeOperation` in
  * `@comunica/utils-query-operation`) and for applying `expression.not`.
- * Throw an `ExpressionError` to have the failure treated as a SPARQL error, for example so that
+ * Return an {@link ExpressionError} to have the failure treated as a SPARQL error, for example so that
  * `FILTER` drops the bindings instead of failing the query.
  */
 export type ExistenceResolver = (
   expression: Algebra.ExistenceExpression,
   mapping: RDF.Bindings,
-) => Promise<boolean>;
+) => Promise<boolean | ExpressionError>;
 
 /**
  * The key 'term' is not included in these keys. Something that is just a term will map to number 0.
@@ -98,22 +107,31 @@ export interface ISuperTypeProvider {
 
 /**
  * An evaluator for RDF expressions.
+ * Errors of the expression are returned as an {@link ExpressionError}, while other errors are rejected.
  */
 export interface IExpressionEvaluator extends IInternalEvaluator {
   /**
    * Evaluates the provided bindings in terms of the context the evaluator was created.
    * @param mapping the RDF bindings to evaluate against.
+   * @return The resulting term, or the error of the expression.
    */
-  evaluate: (mapping: RDF.Bindings) => Promise<RDF.Term>;
+  evaluate: (mapping: RDF.Bindings) => Promise<RDF.Term | ExpressionError>;
 
   /**
    * Evaluates the provided bindings in terms of the context the evaluator was created,
    * returning the effective boolean value.
    * @param mapping the RDF bindings to evaluate against.
+   * @return The effective boolean value, or the error of the expression, which includes having no such value.
    */
-  evaluateAsEBV: (mapping: RDF.Bindings) => Promise<boolean>;
+  evaluateAsEBV: (mapping: RDF.Bindings) => Promise<boolean | ExpressionError>;
 
-  evaluateAsEvaluatorExpression: (mapping: RDF.Bindings) => Promise<TermExpression>;
+  /**
+   * Evaluates the provided bindings in terms of the context the evaluator was created,
+   * returning the internal representation of the resulting term.
+   * @param mapping the RDF bindings to evaluate against.
+   * @return The resulting term expression, or the error of the expression.
+   */
+  evaluateAsEvaluatorExpression: (mapping: RDF.Bindings) => Promise<TermExpression | ExpressionError>;
 }
 
 /**
@@ -146,12 +164,23 @@ export interface IBindingsAggregator {
 }
 
 export interface IInternalEvaluator {
-  evaluatorExpressionEvaluation: (expr: Expression, mapping: RDF.Bindings) => Promise<TermExpression>;
+  /**
+   * Evaluate the given expression, returning an {@link ExpressionError} if the expression errors.
+   * Other errors, such as programming errors, are rejected.
+   * @param expr The expression to evaluate.
+   * @param mapping The bindings to evaluate against.
+   * @return The evaluated term, or the error of the expression.
+   */
+  evaluatorExpressionEvaluation: (expr: Expression, mapping: RDF.Bindings) =>
+  Promise<TermExpression | ExpressionError>;
   /**
    * Evaluate the given expression synchronously, which is possible for term or variable expressions.
-   * @return The evaluated term, or undefined if the expression must be evaluated asynchronously.
+   * @param expr The expression to evaluate.
+   * @param mapping The bindings to evaluate against.
+   * @return The evaluated term, the error of the expression, or undefined if the expression must be evaluated
+   * asynchronously.
    */
-  evaluateDirectly?: (expr: Expression, mapping: RDF.Bindings) => TermExpression | undefined;
+  evaluateDirectly?: (expr: Expression, mapping: RDF.Bindings) => TermExpression | ExpressionError | undefined;
 
   context: IActionContext;
 }
@@ -171,7 +200,11 @@ export type TermExpression = IExpressionProps & {
   expressionType: ExpressionType.Term;
   termType: TermType;
   str: () => string;
-  coerceEBV: () => boolean;
+  /**
+   * Coerce this term to its effective boolean value: https://www.w3.org/TR/sparql11-query/#ebv
+   * @return The effective boolean value, or the error for terms that have none.
+   */
+  coerceEBV: () => boolean | ExpressionError;
   toRDF: (dataFactory: ComunicaDataFactory) => RDF.Term;
 };
 
@@ -209,10 +242,13 @@ export type VariableExpression = IExpressionProps & {
   name: string;
 };
 
-export type SimpleApplication = (args: TermExpression[]) => TermExpression;
-export type SimpleApplicationTuple<T> = (args: T) => TermExpression;
+/**
+ * An implementation of a function on terms, which returns an {@link ExpressionError} on errors.
+ */
+export type SimpleApplication = (args: TermExpression[]) => TermExpression | ExpressionError;
+export type SimpleApplicationTuple<T> = (args: T) => TermExpression | ExpressionError;
 
-export type FunctionApplication = (evalContext: IEvalContext) => Promise<TermExpression>;
+export type FunctionApplication = (evalContext: IEvalContext) => Promise<TermExpression | ExpressionError>;
 
 export type ImplementationFunction = (expressionEvaluator: IInternalEvaluator) => SimpleApplication;
 export type ImplementationFunctionTuple<T> = (expressionEvaluator: IInternalEvaluator) => SimpleApplicationTuple<T>;

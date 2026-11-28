@@ -1,5 +1,6 @@
 import type {
   ComunicaDataFactory,
+  ExpressionError,
   IDateRepresentation,
   IDateTimeRepresentation,
   IDurationRepresentation,
@@ -11,7 +12,6 @@ import type {
 } from '@comunica/types';
 import { ExpressionType } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
-import * as C from '../util/Consts';
 import { TypeURL } from '../util/Consts';
 import * as Err from '../util/Errors';
 import { serializeDate, serializeDateTime, serializeDuration, serializeTime } from '../util/Serialization';
@@ -22,12 +22,17 @@ export abstract class Term implements TermExpression {
 
   public abstract toRDF(dataFactory: ComunicaDataFactory): RDF.Term;
 
+  /**
+   * The string form of this term, which throws for terms that have none, such as blank nodes,
+   * as functions only call it on terms that have one.
+   * @return The string form.
+   */
   public str(): string {
-    throw new Err.InvalidArgumentTypes([ this ], C.SparqlOperator.STR);
+    throw new Err.UnexpectedError(`Term of type ${this.termType} has no string form`, this);
   }
 
-  public coerceEBV(): boolean {
-    throw new Err.EBVCoercionError(this);
+  public coerceEBV(): boolean | ExpressionError {
+    return new Err.EBVCoercionError(this);
   }
 }
 
@@ -319,8 +324,8 @@ export class LangStringLiteral extends Literal<string> {
     super(typedValue, dataType ?? TypeURL.RDF_LANG_STRING, typedValue, language);
   }
 
-  public override coerceEBV(): boolean {
-    // Throws in [SPARQL 1.2](https://www.w3.org/TR/sparql12-query/#ebv), and [1.1](https://www.w3.org/TR/sparql11-query/#ebv)
+  public override coerceEBV(): boolean | ExpressionError {
+    // Errors in [SPARQL 1.2](https://www.w3.org/TR/sparql12-query/#ebv), and [1.1](https://www.w3.org/TR/sparql11-query/#ebv)
     return super.coerceEBV();
   }
 }
@@ -440,7 +445,7 @@ export class YearMonthDurationLiteral extends Literal<Partial<IYearMonthDuration
  * invalid lexical form are still valid terms, and as such we can not error
  * immediately. This class makes sure that the typedValue will remain undefined,
  * and the category 'nonlexical'. This way, only when operators apply to the
- * 'nonlexical' category, they will keep working, otherwise they will throw a
+ * 'nonlexical' category, they will keep working, otherwise they will return a
  * type error.
  * This seems to match the spec, except maybe for functions that accept
  * non-lexical values for their datatype.
@@ -462,9 +467,9 @@ export class NonLexicalLiteral extends Literal<{ toString: () => 'undefined' }> 
     super({ toString: () => 'undefined' }, dataType, strValue, language);
   }
 
-  public override coerceEBV(): boolean {
-    // Always throws in [SPARQL 1.2](https://www.w3.org/TR/sparql12-query/#ebv),
-    // and sometimes throws in [1.1](https://www.w3.org/TR/sparql11-query/#ebv)
+  public override coerceEBV(): boolean | ExpressionError {
+    // Always errors in [SPARQL 1.2](https://www.w3.org/TR/sparql12-query/#ebv),
+    // and sometimes errors in [1.1](https://www.w3.org/TR/sparql11-query/#ebv)
     return super.coerceEBV();
   }
 

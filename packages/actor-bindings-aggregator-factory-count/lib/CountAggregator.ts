@@ -6,8 +6,8 @@ import type * as RDF from '@rdfjs/types';
 
 export class CountAggregator extends AggregateEvaluator implements IBindingsAggregator {
   private state: number | undefined = undefined;
-  public constructor(evaluator: IExpressionEvaluator, distinct: boolean, throwError?: boolean) {
-    super(evaluator, distinct, throwError);
+  public constructor(evaluator: IExpressionEvaluator, distinct: boolean) {
+    super(evaluator, distinct);
   }
 
   public override emptyValueTerm(): RDF.Term {
@@ -23,7 +23,7 @@ export class CountAggregator extends AggregateEvaluator implements IBindingsAggr
 
   protected termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return typedLiteral(String(this.state), TypeURL.XSD_INTEGER);
   }

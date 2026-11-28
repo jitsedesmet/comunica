@@ -1,11 +1,8 @@
 import type { IExpressionFunction } from '@comunica/bus-function-factory';
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
-import type { Expression, IEvalContext, TermExpression } from '@comunica/types';
-import type {
-  BooleanLiteral,
-} from '@comunica/utils-expression-evaluator';
+import type { Expression, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
-  bool,
+  negateBooleanLiteral,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -18,10 +15,8 @@ export class ExpressionFunctionNotIn extends ExpressionFunctionBase {
     super({
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.NOT_IN,
-      apply: async(context: IEvalContext): Promise<TermExpression> => {
-        const isIn = await this.inFunction.apply(context);
-        return bool(!(<BooleanLiteral> isIn).typedValue);
-      },
+      apply: async(context: IEvalContext): Promise<TermExpression | ExpressionError> =>
+        negateBooleanLiteral(await this.inFunction.apply(context)),
     });
   }
 

@@ -1,6 +1,7 @@
 import { KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext } from '@comunica/core';
 import type { AsyncExtensionFunctionCreator } from '@comunica/types';
+import { ExpressionError } from '@comunica/types';
 import {
   runFuncTestTable,
   bool,
@@ -33,6 +34,15 @@ describe('extension functions:', () => {
         return async(_: RDF.Term[]) => {
           throw new Error('error');
         };
+      }
+      if (functionNamedNode.value === 'https://example.org/functions#sparql-error') {
+        return async(_: RDF.Term[]) => new ExpressionError('sparql error');
+      }
+      if (functionNamedNode.value === 'https://example.org/functions#no-term') {
+        return async(_: RDF.Term[]) => <any> undefined;
+      }
+      if (functionNamedNode.value === 'https://example.org/functions#unknown-term') {
+        return async(_: RDF.Term[]) => <any> { termType: 'Unknown' };
       }
     };
 
@@ -68,6 +78,12 @@ describe('extension functions:', () => {
           NaN  NaN = true
           NaN  3f  = false
           3f   NaN = false
+
+          '<https://example.org/functions#equal>(1, 1)' true = true
+          `,
+        errorTable: `
+          ?a 3i = 'Unbound variable'
+          '<https://example.org/functions#sparql-error>(1)' 3i = 'sparql error'
           `,
       });
     });
@@ -104,7 +120,7 @@ describe('extension functions:', () => {
         notation: Notation.Function,
         operation: '<https://example.org/functions#equal>',
         aliases: numeric,
-        errorTable: errorTable('All actors over bus test-bus-function-factory failed to handle an action'),
+        rejectionTable: errorTable('All actors over bus test-bus-function-factory failed to handle an action'),
       });
     });
 
@@ -120,8 +136,62 @@ describe('extension functions:', () => {
           [KeysInitQuery.extensionFunctionCreator.name]: extensionFunctions,
         }),
         aliases: merge(numeric, bool),
-        errorTable: `
+        rejectionTable: `
           3i = 'Error thrown in https://example.org/functions#bad'
+          `,
+      });
+    });
+
+    describe('throws error when an implementation returns no term', () => {
+      runFuncTestTable({
+        registeredActors: [
+          args => new ActorFunctionFactoryExpressionExtensions(args),
+        ],
+        arity: 1,
+        notation: Notation.Function,
+        operation: '<https://example.org/functions#no-term>',
+        config: new ActionContext({
+          [KeysInitQuery.extensionFunctionCreator.name]: extensionFunctions,
+        }),
+        aliases: numeric,
+        rejectionTable: `
+          3i = 'Error thrown in https://example.org/functions#no-term: Invalid SPARQL Expression'
+          `,
+      });
+    });
+
+    describe('throws error when an implementation returns an unknown term', () => {
+      runFuncTestTable({
+        registeredActors: [
+          args => new ActorFunctionFactoryExpressionExtensions(args),
+        ],
+        arity: 1,
+        notation: Notation.Function,
+        operation: '<https://example.org/functions#unknown-term>',
+        config: new ActionContext({
+          [KeysInitQuery.extensionFunctionCreator.name]: extensionFunctions,
+        }),
+        aliases: numeric,
+        rejectionTable: `
+          3i = 'Error thrown in https://example.org/functions#unknown-term: Invalid SPARQL Expression'
+          `,
+      });
+    });
+
+    describe('returns the expression error of an implementation', () => {
+      runFuncTestTable({
+        registeredActors: [
+          args => new ActorFunctionFactoryExpressionExtensions(args),
+        ],
+        arity: 1,
+        notation: Notation.Function,
+        operation: '<https://example.org/functions#sparql-error>',
+        config: new ActionContext({
+          [KeysInitQuery.extensionFunctionCreator.name]: extensionFunctions,
+        }),
+        aliases: numeric,
+        errorTable: `
+          3i = 'sparql error'
           `,
       });
     });

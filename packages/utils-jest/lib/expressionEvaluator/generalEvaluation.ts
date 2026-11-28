@@ -1,9 +1,10 @@
 import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-evaluator-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext } from '@comunica/core';
-import type { IActionContext } from '@comunica/types';
+import type { ExpressionError, IActionContext } from '@comunica/types';
 import type { Algebra } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
+import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 import { toAlgebra } from '@traqula/algebra-sparql-1-2';
 import { Parser as SparqlParser } from '@traqula/parser-sparql-1-2';
@@ -24,10 +25,14 @@ export interface IGeneralEvaluationArg {
   toAlgebraParse?: (query: string) => Algebra.Operation;
 }
 
-export async function generalEvaluate(arg: IGeneralEvaluationArg):
-Promise<{ asyncResult: RDF.Term; syncResult?: RDF.Term }> {
+/**
+ * Evaluate an expression that is expected to result in a term.
+ * @param arg The expression and the configuration of its evaluation.
+ * @return The resulting term, while expression errors reject.
+ */
+export async function generalEvaluate(arg: IGeneralEvaluationArg): Promise<RDF.Term> {
   const bindings: RDF.Bindings = arg.bindings ? arg.bindings : BF.bindings();
-  const asyncResult = await evaluateAsync(
+  const result = await evaluateAsync(
     arg.expression,
     bindings,
     new ActionContext({
@@ -38,24 +43,27 @@ Promise<{ asyncResult: RDF.Term; syncResult?: RDF.Term }> {
     arg.exprEvalFactory,
     arg.toAlgebraParse,
   );
-  return { asyncResult };
+  if (isExpressionError(result)) {
+    throw new Error(`Expected a term, but the expression errored: ${result.message}`);
+  }
+  return result;
 }
 
-export async function generalErrorEvaluation(arg: IGeneralEvaluationArg):
-Promise<{ asyncError: unknown } | undefined> {
+/**
+ * Evaluate an expression that is expected to result in an expression error, while errors it rejects with are rejected.
+ * @param arg The expression and the configuration of its evaluation.
+ * @return The expression error that the evaluation resulted in, if any.
+ */
+export async function generalErrorEvaluation(arg: IGeneralEvaluationArg): Promise<ExpressionError | undefined> {
   const bindings: RDF.Bindings = arg.bindings ? arg.bindings : BF.bindings();
-  try {
-    await evaluateAsync(
-      arg.expression,
-      bindings,
-      getMockEEActionContext(arg.generalEvaluationConfig),
-      arg.exprEvalFactory,
-      arg.toAlgebraParse,
-    );
-    return undefined;
-  } catch (error: unknown) {
-    return { asyncError: error };
-  }
+  const result = await evaluateAsync(
+    arg.expression,
+    bindings,
+    getMockEEActionContext(arg.generalEvaluationConfig),
+    arg.exprEvalFactory,
+    arg.toAlgebraParse,
+  );
+  return isExpressionError(result) ? result : undefined;
 }
 
 const parser = new SparqlParser();
@@ -71,13 +79,22 @@ function parse(query: string, toAlgebraParse?: (query: string) => Algebra.Operat
   return (<Algebra.Filter> sparqlQuery.input).expression;
 }
 
+/**
+ * Evaluate an expression in a query.
+ * @param expr The query that contains the expression.
+ * @param bindings The bindings to evaluate against.
+ * @param actionContext The context of the evaluator.
+ * @param exprEvalFactory The factory of the evaluator.
+ * @param toAlgebraParse The parser of the query that contains the expression.
+ * @return The evaluated term, or the expression error.
+ */
 async function evaluateAsync(
   expr: string,
   bindings: RDF.Bindings,
   actionContext: IActionContext,
   exprEvalFactory?: ActorExpressionEvaluatorFactory,
   toAlgebraParse?: (query: string) => Algebra.Operation,
-): Promise<RDF.Term> {
+): Promise<RDF.Term | ExpressionError> {
   const evaluator = await (exprEvalFactory ?? getMockEEFactory())
     // eslint-disable-next-line unicorn/no-useless-undefined
     .run({ algExpr: parse(expr, toAlgebraParse), context: actionContext }, undefined);

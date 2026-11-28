@@ -1,12 +1,14 @@
+import { ActorFunctionFactoryExpressionLogicalAnd } from '@comunica/actor-function-factory-expression-logical-and';
 import {
   getMockSuperTypeProvider,
   bool,
   Notation,
-  runTestTable,
+  runFuncTestTable,
 } from '@comunica/utils-jest';
 import type * as RDF from '@rdfjs/types';
 import { DataFactory } from 'rdf-data-factory';
 import { TermTransformer, TypeURL } from '../../../lib';
+import { EBVCoercionError } from '../../../lib/util/Errors';
 
 const DF = new DataFactory();
 
@@ -30,15 +32,13 @@ describe('the coercion of RDF terms to it\'s EBV like', () => {
 
   function testCannotCoerce(someVaridk: string, type: RDF.NamedNode) {
     it(`should not coerce ${someVaridk}^^${type.value}`, () => {
-      expect(() => transformer.transformLiteral(DF.literal(someVaridk, type)).coerceEBV())
-        .toThrow('Cannot coerce term to EBV');
+      expect(transformer.transformLiteral(DF.literal(someVaridk, type)).coerceEBV()).toBeInstanceOf(EBVCoercionError);
     });
   }
 
   function testLiteralCannotCoerce(someVaridk: RDF.Literal) {
     it(`should not coerce ${someVaridk.value}@"${someVaridk.language}"^^${someVaridk.datatype.value}`, () => {
-      expect(() => transformer.transformLiteral(someVaridk).coerceEBV())
-        .toThrow('Cannot coerce term to EBV');
+      expect(transformer.transformLiteral(someVaridk).coerceEBV()).toBeInstanceOf(EBVCoercionError);
     });
   }
 
@@ -82,14 +82,15 @@ describe('the coercion of RDF terms to it\'s EBV like', () => {
   });
 
   describe('using \'&&\' like', () => {
-    runTestTable({
+    runFuncTestTable({
+      registeredActors: [ args => new ActorFunctionFactoryExpressionLogicalAnd(args) ],
       arity: 2,
       notation: Notation.Infix,
       operation: '&&',
       aliases: bool,
       errorTable: `
-        ?a true = ''
-        <http://example.com> true = ''
+        ?a true = 'Unbound variable'
+        <http://example.com> true = 'Cannot coerce term to EBV'
      `,
     });
   });

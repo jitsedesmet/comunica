@@ -1,7 +1,7 @@
 import type { ITermFunction } from '@comunica/bus-function-factory';
 import { TermFunctionBase } from '@comunica/bus-function-factory';
-import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
-import type { IInternalEvaluator, TermExpression } from '@comunica/types';
+import { KeysExpressionEvaluator } from '@comunica/context-entries';
+import type { ExpressionError, IInternalEvaluator, TermExpression } from '@comunica/types';
 import {
   bool,
   dayTimeDurationsToSeconds,
@@ -10,9 +10,10 @@ import {
   defaultedDayTimeDurationRepresentation,
   defaultedYearMonthDurationRepresentation,
   InvalidArgumentTypes,
-  InvalidLexicalForm,
-  NonLexicalLiteral,
-  nonLexicalComparisonHandler,
+  isExpressionError,
+  negateBooleanLiteral,
+  compareLiterals,
+  nonLexicalComparisonError,
   SparqlOperator,
   toUTCDate,
   TypeURL,
@@ -71,7 +72,10 @@ export class TermFunctionLesserThan extends TermFunctionBase {
         .set(
           [ TypeURL.RDF_LANG_STRING, TypeURL.RDF_LANG_STRING ],
           exprEval => ([ left, right ]: LangStringLiteral[]) => {
-            this.fullTermComparisonCheck(exprEval, left, right);
+            const comparisonError = this.fullTermComparisonError(exprEval, left, right);
+            if (comparisonError) {
+              return comparisonError;
+            }
             if (left.str() === right.str()) {
               return bool(left.language < right.language);
             }
@@ -123,27 +127,17 @@ export class TermFunctionLesserThan extends TermFunctionBase {
           false,
         ).set(
           [ 'quad', 'quad' ],
-          exprEval => ([ left, right ]: [Quad, Quad]) => {
-            // Test subject, predicate and object with shortcutting. If any comparison errors, this also errors.
-            const subjectTest = this.quadComponentTest(left.subject, right.subject, exprEval);
-            if (subjectTest !== undefined) {
-              return bool(subjectTest);
-            }
-            const predicateTest = this.quadComponentTest(left.predicate, right.predicate, exprEval);
-            if (predicateTest !== undefined) {
-              return bool(predicateTest);
-            }
-            const objectTest = this.quadComponentTest(left.object, right.object, exprEval);
-            if (objectTest !== undefined) {
-              return bool(objectTest);
-            }
-            return bool(this.quadComponentTest(left.graph, right.graph, exprEval) ?? false);
-          },
+          // Test subject, predicate, object and graph with shortcutting. If any comparison errors, this also errors.
+          exprEval => ([ left, right ]: [Quad, Quad]) =>
+            this.quadComponentTest(left.subject, right.subject, exprEval) ??
+            this.quadComponentTest(left.predicate, right.predicate, exprEval) ??
+            this.quadComponentTest(left.object, right.object, exprEval) ??
+            this.quadComponentTest(left.graph, right.graph, exprEval) ??
+            bool(false),
           false,
         ).set(
           [ 'term', 'term' ],
-          exprEval => ([ left, right ]: [Term, Term]): BooleanLiteral =>
-            bool(this.lesserThanTerms(left, right, exprEval)),
+          exprEval => ([ left, right ]: [Term, Term]) => this.lesserThanTerms(left, right, exprEval),
           false,
         )
         .collect(),
@@ -151,75 +145,67 @@ export class TermFunctionLesserThan extends TermFunctionBase {
   }
 
   /**
-   * Compare the value of two literals, given a comparator, comparator defaults to JS `<`.
+   * Compare the value of two literals, given a comparator, which defaults to JS `<`.
+   * @param exprEval The evaluator.
+   * @param comparator The comparator of literals that are not non-lexical.
+   * @return The implementation that compares two literals.
    */
   private literalLesserThan<LiteralType extends Literal<ISerializable>>(
     exprEval: IInternalEvaluator,
     comparator: (arg: Tuple<LiteralType>) => boolean = ([ left, right ]) => left.typedValue < right.typedValue,
-  ): ([ left, right ]: Tuple<LiteralType>) => BooleanLiteral {
-    return (args: Tuple<LiteralType>) => bool(this.nonLexicalWrapper<LiteralType>(
-      exprEval,
-      comparator,
-    )(args));
+  ): (literals: Tuple<LiteralType>) => BooleanLiteral | ExpressionError {
+    return literals => compareLiterals(exprEval, literals, comparator, order => order === -1);
   }
 
-  private nonLexicalWrapper<LiteralType extends Literal<ISerializable>>(
-    exprEval: IInternalEvaluator,
-    comparator: (args: Tuple<LiteralType>) => boolean,
-  ): (args: Tuple<LiteralType>) => boolean {
-    return ([ left, right ]: Tuple<LiteralType>) => {
-      const nonLexicalCompareResult = nonLexicalComparisonHandler(exprEval, left, right);
-      if (nonLexicalCompareResult !== undefined) {
-        return nonLexicalCompareResult === -1;
-      }
-      return comparator([ left, right ]);
-    };
-  }
-
-  private nonLexicalCheck(exprEval: IInternalEvaluator, a: TermExpression, b: TermExpression): void {
-    const nonLexical = [ a, b ].find(arg => arg instanceof NonLexicalLiteral);
-    if (nonLexical && !exprEval.context.get(KeysExpressionEvaluator.nonLexicalComparison)) {
-      throw new InvalidLexicalForm(
-        nonLexical.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)),
-      );
-    }
-  }
-
-  private fullTermComparisonCheck(exprEval: IInternalEvaluator, a: TermExpression, b: TermExpression): void {
+  /**
+   * Create an error for comparing terms that SPARQL does not order, unless the context enables comparing them.
+   * @param exprEval The evaluator.
+   * @param a A term.
+   * @param b Another term.
+   * @return The error, or undefined if the terms can be compared.
+   */
+  private fullTermComparisonError(exprEval: IInternalEvaluator, a: TermExpression, b: TermExpression):
+  ExpressionError | undefined {
     if (!exprEval.context.get(KeysExpressionEvaluator.fullTermComparison)) {
-      throw new InvalidArgumentTypes([ a, b ], SparqlOperator.LT, `
+      return new InvalidArgumentTypes([ a, b ], SparqlOperator.LT, `
 To enable comparison, set the ${KeysExpressionEvaluator.fullTermComparison.name} flag to true.`);
     }
   }
 
-  private quadComponentTest(left: Term, right: Term, exprEval: IInternalEvaluator): boolean | undefined {
-    const componentLess = this.applyOnTerms(
-      [ left, right ],
-      exprEval,
-    );
-    if ((<BooleanLiteral>componentLess).typedValue) {
-      return true;
+  /**
+   * Order a component of two quads.
+   * @param left The component of the left quad.
+   * @param right The component of the right quad.
+   * @param exprEval The evaluator.
+   * @return If the left component is lesser, the error of comparing the components,
+   * or undefined if the components are equal.
+   */
+  private quadComponentTest(left: Term, right: Term, exprEval: IInternalEvaluator):
+  TermExpression | ExpressionError | undefined {
+    const componentLess = this.applyOnTerms([ left, right ], exprEval);
+    if (isExpressionError(componentLess) || (<BooleanLiteral> componentLess).typedValue) {
+      return componentLess;
     }
 
-    const componentGreater = this.applyOnTerms(
-      [ right, left ],
-      exprEval,
-    );
-    if ((<BooleanLiteral>componentGreater).typedValue) {
-      return false;
+    const componentGreater = this.applyOnTerms([ right, left ], exprEval);
+    if (isExpressionError(componentGreater) || (<BooleanLiteral> componentGreater).typedValue) {
+      return negateBooleanLiteral(componentGreater);
     }
 
     return undefined;
   }
 
-  private lesserThanTerms(termA: Term, termB: Term, exprEval: IInternalEvaluator): boolean {
-    this.fullTermComparisonCheck(exprEval, termA, termB);
-    this.nonLexicalCheck(exprEval, termA, termB);
+  private lesserThanTerms(termA: Term, termB: Term, exprEval: IInternalEvaluator): BooleanLiteral | ExpressionError {
+    const comparisonError = this.fullTermComparisonError(exprEval, termA, termB) ??
+      nonLexicalComparisonError(exprEval, [ termA, termB ]);
+    if (comparisonError) {
+      return comparisonError;
+    }
 
     // Order terms with different types according to a priority mapping
     if (termA.termType !== termB.termType) {
-      return TermFunctionLesserThan.TERM_ORDERING_PRIORITY[termA.termType] <
-        TermFunctionLesserThan.TERM_ORDERING_PRIORITY[termB.termType];
+      return bool(TermFunctionLesserThan.TERM_ORDERING_PRIORITY[termA.termType] <
+        TermFunctionLesserThan.TERM_ORDERING_PRIORITY[termB.termType]);
     }
 
     // Comparison of literals with different or unknown data types: handle non-lexicals and first check dataType
@@ -229,11 +215,11 @@ To enable comparison, set the ${KeysExpressionEvaluator.fullTermComparison.name}
 
       const compareType = this.comparePrimitives(litA.dataType, litB.dataType);
       if (compareType !== 0) {
-        return compareType === -1;
+        return bool(compareType === -1);
       }
     }
 
-    return this.comparePrimitives(this.getValue(termA), this.getValue(termB)) === -1;
+    return bool(this.comparePrimitives(this.getValue(termA), this.getValue(termB)) === -1);
   }
 
   private getValue(term: Term): string {

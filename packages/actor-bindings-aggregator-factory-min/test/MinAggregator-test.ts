@@ -30,14 +30,12 @@ async function createAggregator({
   expressionEvaluatorFactory,
   context,
   distinct,
-  throwError,
   mediatorTermComparatorFactory,
 }: {
   expressionEvaluatorFactory: ActorExpressionEvaluatorFactory;
   mediatorTermComparatorFactory: MediatorTermComparatorFactory;
   context: IActionContext;
   distinct: boolean;
-  throwError?: boolean;
 }): Promise<MinAggregator> {
   return new MinAggregator(
     await expressionEvaluatorFactory.run({
@@ -46,7 +44,6 @@ async function createAggregator({
     }, undefined),
     distinct,
     await mediatorTermComparatorFactory.mediate({ context }),
-    throwError,
   );
 }
 describe('MinAggregator', () => {

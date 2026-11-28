@@ -1,13 +1,12 @@
 import type { ITermFunction } from '@comunica/bus-function-factory';
 import { TermFunctionBase } from '@comunica/bus-function-factory';
 import type {
-  BooleanLiteral,
   NumericLiteral,
 } from '@comunica/utils-expression-evaluator';
 import {
-  bool,
+  compareLiterals,
   declare,
-  nonLexicalComparisonHandler,
+  negateBooleanLiteral,
   SparqlOperator,
   TypeAlias,
 } from '@comunica/utils-expression-evaluator';
@@ -28,19 +27,17 @@ export class TermFunctionLesserThanEqual extends TermFunctionBase {
         // But !(Nan < NaN) would return true, which is incorrect
         .set(
           [ TypeAlias.SPARQL_NUMERIC, TypeAlias.SPARQL_NUMERIC ],
-          exprEval => ([ left, right ]: NumericLiteral[]) => {
-            const nonLexicalCompare = nonLexicalComparisonHandler(exprEval, left, right);
-            if (nonLexicalCompare !== undefined) {
-              return bool(nonLexicalCompare !== 1);
-            }
-
-            return bool(left.typedValue < right.typedValue || left.typedValue === right.typedValue);
-          },
+          exprEval => (literals: [NumericLiteral, NumericLiteral]) => compareLiterals(
+            exprEval,
+            literals,
+            ([ left, right ]) => left.typedValue < right.typedValue || left.typedValue === right.typedValue,
+            order => order !== 1,
+          ),
           false,
         )
         .set([ 'term', 'term' ], exprEval => ([ left, right ]) =>
           // X <= Y -> !(X > Y) -> !(Y < X)
-          bool(!(<BooleanLiteral> this.lessThanFunction.applyOnTerms([ right, left ], exprEval)).typedValue), false)
+          negateBooleanLiteral(this.lessThanFunction.applyOnTerms([ right, left ], exprEval)), false)
         .collect(),
     });
   }

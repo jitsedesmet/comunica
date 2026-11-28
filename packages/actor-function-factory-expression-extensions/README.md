@@ -7,6 +7,10 @@ that constructs an [expression function](https://github.com/comunica/comunica/tr
 capable of evaluating any [Extensions](https://www.w3.org/TR/sparql11-query/#extensionFunctions) function passed by the `extensionFunctionCreator` or `extensionFunctions`
 [context keys](https://github.com/comunica/comunica/blob/master/packages/context-entries/lib/Keys.ts).
 
+An extension function can return an `ExpressionError` (from `@comunica/types`) to have its call treated as a SPARQL error,
+which for example makes `FILTER` drop the solution.
+Errors it throws are reported as an `ExtensionFunctionError`, which fails the query.
+
 This module is part of the [Comunica framework](https://github.com/comunica/comunica),
 and should only be used by [developers that want to build their own query engine](https://comunica.dev/docs/modify/).
 
