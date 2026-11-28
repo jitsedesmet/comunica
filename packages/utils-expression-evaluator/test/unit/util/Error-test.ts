@@ -1,6 +1,5 @@
 import { DataFactory } from 'rdf-data-factory';
 import {
-  callExtensionFunction,
   CastError,
   CoalesceError,
   ExpressionError,
@@ -66,18 +65,6 @@ describe('Errors', () => {
     it('with other input', () => {
       expect((new ExtensionFunctionError('test', 'error')).message).toBe('Error thrown in test');
       expect((new ExtensionFunctionError('test', undefined)).message).toBe('Error thrown in test');
-    });
-  });
-
-  describe('callExtensionFunction', () => {
-    it('should resolve to the result of the call', async() => {
-      await expect(callExtensionFunction('test', async() => 'result')).resolves.toBe('result');
-    });
-
-    it('should reject with an ExtensionFunctionError if the call throws', async() => {
-      await expect(callExtensionFunction('test', () => {
-        throw new Error('error');
-      })).rejects.toThrow(ExtensionFunctionError);
     });
   });
 

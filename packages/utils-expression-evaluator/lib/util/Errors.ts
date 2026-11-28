@@ -182,20 +182,6 @@ export class ExtensionFunctionError extends Error {
 }
 
 /**
- * Call an extension function, and wrap what it throws or rejects with so that the error names the extension.
- * @param name The name of the extension.
- * @param call The call of the extension function.
- * @return The result of the call, or a rejection with an ExtensionFunctionError.
- */
-export async function callExtensionFunction<T>(name: string, call: () => T | Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error: unknown) {
-    throw new ExtensionFunctionError(name, error);
-  }
-}
-
-/**
  * Call a function that reports invalid input by throwing, and return the expression error of what it throws instead.
  * @param call The function call.
  * @return The result of the call, or the expression error with the message of the error it throws.

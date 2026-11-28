@@ -2,7 +2,7 @@ import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
 import type { AsyncExtensionFunction, ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
-  callExtensionFunction,
+  ExtensionFunctionError,
   isExpressionError,
   mapUnlessExpressionError,
   TermTransformer,
@@ -25,11 +25,15 @@ export class NamedExtension extends ExpressionFunctionBase {
           return evaluatedArgs;
         }
         const dataFactory = exprEval.context.getSafe(KeysInitQuery.dataFactory);
-        return callExtensionFunction(this.operator, async() => mapUnlessExpressionError(
-          await functionDefinition(evaluatedArgs.map(term => term.toRDF(dataFactory))),
-          term => new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
-            .transformRDFTermUnsafe(term),
-        ));
+        try {
+          return mapUnlessExpressionError(
+            await functionDefinition(evaluatedArgs.map(term => term.toRDF(dataFactory))),
+            term => new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
+              .transformRDFTermUnsafe(term),
+          );
+        } catch (error: unknown) {
+          throw new ExtensionFunctionError(this.operator, error);
+        }
       },
     });
   }

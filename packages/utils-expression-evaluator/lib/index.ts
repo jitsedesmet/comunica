@@ -39,7 +39,6 @@ export {
   CastError,
   ExtensionFunctionError,
   UnexpectedError,
-  callExtensionFunction,
   tryOrExpressionError,
   InvalidLexicalForm,
   InvalidArity,

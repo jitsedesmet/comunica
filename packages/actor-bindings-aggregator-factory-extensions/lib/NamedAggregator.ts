@@ -2,7 +2,7 @@ import { ArgumentsAggregateEvaluator } from '@comunica/bus-bindings-aggregator-f
 import type { ExpressionError, IExpressionEvaluator, IExtensionAggregator } from '@comunica/types';
 import { bindingsToString } from '@comunica/utils-bindings-factory';
 import {
-  callExtensionFunction,
+  ExtensionFunctionError,
   isExpressionError,
   UnboundVariableError,
   valuesOrExpressionError,
@@ -41,8 +41,12 @@ export class NamedAggregator extends ArgumentsAggregateEvaluator<RDF.Term[]> {
     return JSON.stringify(args.map(arg => termToString(arg)));
   }
 
-  protected putArguments(args: RDF.Term[]): Promise<void | ExpressionError> {
-    return callExtensionFunction(this.name, () => this.aggregator.put(args));
+  protected async putArguments(args: RDF.Term[]): Promise<void | ExpressionError> {
+    try {
+      return await this.aggregator.put(args);
+    } catch (error: unknown) {
+      throw new ExtensionFunctionError(this.name, error);
+    }
   }
 
   protected override handleError(error: ExpressionError, bindings: RDF.Bindings): void {
@@ -53,7 +57,12 @@ export class NamedAggregator extends ArgumentsAggregateEvaluator<RDF.Term[]> {
   }
 
   protected async aggregateResult(): Promise<RDF.Term | undefined> {
-    const result = await callExtensionFunction(this.name, () => this.aggregator.result());
+    let result: RDF.Term | undefined | ExpressionError;
+    try {
+      result = await this.aggregator.result();
+    } catch (error: unknown) {
+      throw new ExtensionFunctionError(this.name, error);
+    }
     if (isExpressionError(result)) {
       this.logWarn(
         `Error occurred while computing the result of extension aggregate ${this.name}.`,
