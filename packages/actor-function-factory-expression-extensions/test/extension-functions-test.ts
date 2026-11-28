@@ -72,9 +72,12 @@ describe('extension functions:', () => {
           NaN  NaN = true
           NaN  3f  = false
           3f   NaN = false
+
+          '<https://example.org/functions#equal>(1, 1)' true = true
           `,
         errorTable: `
           ?a 3i = 'Unbound variable'
+          '<https://example.org/functions#sparql-error>(1)' 3i = 'sparql error'
           `,
       });
     });

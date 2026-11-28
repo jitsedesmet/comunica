@@ -1,9 +1,7 @@
 import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
-  bool,
-  effectiveBooleanValue,
-  isExpressionError,
+  evaluateLogicalConnective,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
 
@@ -16,21 +14,8 @@ export class ExpressionFunctionLogicalOr extends ExpressionFunctionBase {
     super({
       arity: 2,
       operator: SparqlOperator.LOGICAL_OR,
-      apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const [ leftExpr, rightExpr ] = args;
-        const left = effectiveBooleanValue(await exprEval.evaluatorExpressionEvaluation(leftExpr, mapping));
-        if (left === true) {
-          return bool(true);
-        }
-        const right = effectiveBooleanValue(await exprEval.evaluatorExpressionEvaluation(rightExpr, mapping));
-        if (right === true) {
-          return bool(true);
-        }
-        if (isExpressionError(right)) {
-          return right;
-        }
-        return isExpressionError(left) ? left : bool(false);
-      },
+      apply: ({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> =>
+        evaluateLogicalConnective(args, exprEval, mapping, true),
     });
   }
 }

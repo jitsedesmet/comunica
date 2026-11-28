@@ -24,52 +24,39 @@ describe('TermFunctionBase', () => {
     });
   });
 
-  describe('evaluateArgumentsDirectly', () => {
-    it('should return undefined for evaluators that cannot evaluate directly', () => {
-      expect(TermFunctionBase.evaluateArgumentsDirectly([ term1 ], <any> { context }, <any> {})).toBeUndefined();
-    });
-
+  describe('evaluateArguments', () => {
     it('should evaluate all arguments directly if possible', () => {
       const exprEval: any = { context, evaluateDirectly: jest.fn(arg => arg) };
-      expect(TermFunctionBase.evaluateArgumentsDirectly([ term1, term2 ], exprEval, <any> 'MAPPING'))
+      expect(ExpressionFunctionBase.evaluateArguments([ term1, term2 ], exprEval, <any> 'MAPPING'))
         .toEqual([ term1, term2 ]);
       expect(exprEval.evaluateDirectly).toHaveBeenCalledWith(term1, 'MAPPING');
-    });
-
-    it('should return undefined if an argument cannot be evaluated directly', () => {
-      const exprEval: any = { context, evaluateDirectly: jest.fn(arg => arg === operator ? undefined : arg) };
-      expect(TermFunctionBase.evaluateArgumentsDirectly([ term1, operator ], exprEval, <any> {})).toBeUndefined();
     });
 
     it('should return the first error without evaluating the next arguments', () => {
       const error = new ExpressionError('unbound');
       const exprEval: any = { context, evaluateDirectly: jest.fn(arg => arg === term1 ? error : arg) };
-      expect(TermFunctionBase.evaluateArgumentsDirectly([ term1, operator ], exprEval, <any> {})).toBe(error);
+      expect(ExpressionFunctionBase.evaluateArguments([ term1, operator ], exprEval, <any> {})).toBe(error);
       expect(exprEval.evaluateDirectly).toHaveBeenCalledTimes(1);
     });
-  });
 
-  describe('evaluateArguments', () => {
-    it('should evaluate arguments directly if possible', async() => {
-      const exprEval: any = {
-        context,
-        evaluateDirectly: jest.fn(arg => arg),
-        evaluatorExpressionEvaluation: jest.fn(),
-      };
+    it('should evaluate all arguments asynchronously for evaluators that cannot evaluate directly', async() => {
+      const exprEval: any = { context, evaluatorExpressionEvaluation: jest.fn(async arg => arg) };
       await expect(ExpressionFunctionBase.evaluateArguments([ term1, term2 ], exprEval, <any> {}))
         .resolves.toEqual([ term1, term2 ]);
-      expect(exprEval.evaluatorExpressionEvaluation).not.toHaveBeenCalled();
     });
 
-    it('should evaluate arguments asynchronously otherwise', async() => {
-      const error = new ExpressionError('first');
+    it('should evaluate the remaining arguments asynchronously from the first one that is not direct', async() => {
       const exprEval: any = {
         context,
-        evaluateDirectly: jest.fn(() => undefined),
-        evaluatorExpressionEvaluation: jest.fn(async arg => arg === operator ? error : arg),
+        evaluateDirectly: jest.fn(arg => arg === operator ? undefined : arg),
+        evaluatorExpressionEvaluation: jest.fn(async() => term2),
       };
-      await expect(ExpressionFunctionBase.evaluateArguments([ term1, operator ], exprEval, <any> {}))
-        .resolves.toBe(error);
+      await expect(ExpressionFunctionBase.evaluateArguments([ term1, operator, term1 ], exprEval, <any> 'MAPPING'))
+        .resolves.toEqual([ term1, term2, term2 ]);
+      expect(exprEval.evaluateDirectly).toHaveBeenCalledTimes(2);
+      expect(exprEval.evaluatorExpressionEvaluation).toHaveBeenCalledTimes(2);
+      expect(exprEval.evaluatorExpressionEvaluation).toHaveBeenNthCalledWith(1, operator, 'MAPPING');
+      expect(exprEval.evaluatorExpressionEvaluation).toHaveBeenNthCalledWith(2, term1, 'MAPPING');
     });
   });
 

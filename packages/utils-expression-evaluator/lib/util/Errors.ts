@@ -73,13 +73,12 @@ export class CoalesceError extends ExpressionError {
  * No arguments to an IN call were equal, and at least one errored.
  */
 export class InError extends ExpressionError {
-  public constructor(public errors: (ExpressionError | false)[]) {
+  public constructor(public errors: ExpressionError[]) {
     super();
   }
 
   public override get message(): string {
-    return `Some argument to IN errorred and none where equal. ${
-      this.errors.map(error => `(${error ? error.message : 'false'}) `).join('and ')}`;
+    return `Some argument to IN errored and none were equal: ${this.errors.map(error => `(${error.message})`).join(' and ')}`;
   }
 }
 

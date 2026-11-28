@@ -28,7 +28,7 @@ describe('Errors', () => {
       [ new EBVCoercionError(new NamedNode('ex:a')), 'Cannot coerce term to EBV' ],
       [ new RDFEqualTypeError([]), 'Equality test for literals with unsupported datatypes' ],
       [ new CoalesceError([]), 'All COALESCE arguments errored' ],
-      [ new InError([ new ExpressionError('apple'), false ]), '(apple) and (false)' ],
+      [ new InError([ new ExpressionError('apple'), new ExpressionError('pear') ]), '(apple) and (pear)' ],
       [ new InvalidArgumentTypes([], '+', ' because'), 'Argument types not valid for operator: \'"+"\' with \'[] be' ],
       [ new CastError('a', TypeURL.XSD_INTEGER), 'Invalid cast: \'"a"\' to' ],
       [ new InvalidTimezoneCall('2000-01-01'), 'TIMEZONE call on 2000-01-01 which has no timezone' ],

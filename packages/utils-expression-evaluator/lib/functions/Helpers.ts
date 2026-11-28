@@ -5,6 +5,7 @@
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
 import type {
   ComunicaDataFactory,
+  Expression,
   IDateTimeRepresentation,
   IInternalEvaluator,
   ImplementationFunction,
@@ -477,6 +478,50 @@ export function bool(val: boolean): E.BooleanLiteral {
  */
 export function negateBooleanLiteral(value: TermExpression | ExpressionError): E.BooleanLiteral | ExpressionError {
   return isExpressionError(value) ? value : bool(!(<E.BooleanLiteral> value).typedValue);
+}
+
+/**
+ * Evaluate an argument of a function, without creating a promise if it is a term or a variable.
+ * @param arg The argument expression.
+ * @param exprEval The evaluator.
+ * @param mapping The bindings to evaluate against.
+ * @return The evaluated argument or its error, or a promise of either.
+ */
+export function evaluateArgument(
+  arg: Expression,
+  exprEval: IInternalEvaluator,
+  mapping: RDF.Bindings,
+): TermExpression | ExpressionError | Promise<TermExpression | ExpressionError> {
+  return exprEval.evaluateDirectly?.(arg, mapping) ?? exprEval.evaluatorExpressionEvaluation(arg, mapping);
+}
+
+/**
+ * Evaluate SPARQL's `&&` or `||` on two arguments, where the dominant value is the result if either argument has it,
+ * even if the other errors: https://www.w3.org/TR/sparql11-query/#evaluation
+ * @param args The two argument expressions.
+ * @param exprEval The evaluator.
+ * @param mapping The bindings to evaluate against.
+ * @param dominant The dominant value, which is false for `&&` and true for `||`.
+ * @return The result, or the error of the right argument, or else of the left argument.
+ */
+export async function evaluateLogicalConnective(
+  args: Expression[],
+  exprEval: IInternalEvaluator,
+  mapping: RDF.Bindings,
+  dominant: boolean,
+): Promise<E.BooleanLiteral | ExpressionError> {
+  const left = effectiveBooleanValue(await evaluateArgument(args[0], exprEval, mapping));
+  if (left === dominant) {
+    return bool(dominant);
+  }
+  const right = effectiveBooleanValue(await evaluateArgument(args[1], exprEval, mapping));
+  if (right === dominant) {
+    return bool(dominant);
+  }
+  if (isExpressionError(right)) {
+    return right;
+  }
+  return isExpressionError(left) ? left : bool(!dominant);
 }
 
 /**

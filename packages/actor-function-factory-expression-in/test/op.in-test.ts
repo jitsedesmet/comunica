@@ -30,8 +30,8 @@ describe('evaluations of \'IN\'', () => {
       1 (?a,1) = true
     `,
     errorTable: `
-      1 (?a) = 'Some argument to IN errorred and none where equal.'
-      1 (2,?a,3) = 'equal. (false) and (Unbound variable'
+      1 (?a) = 'Some argument to IN errored and none were equal'
+      1 (2,?a,3,?b) = ') and (Unbound variable'
       ?a (1) = 'Unbound variable'
     `,
   });
@@ -53,7 +53,7 @@ describe('evaluations of \'IN\'', () => {
       1 (?a,1) = false
     `,
     errorTable: `
-      1 (?a) = 'Some argument to IN errorred and none where equal.'
+      1 (?a) = 'Some argument to IN errored and none were equal'
     `,
   });
 });

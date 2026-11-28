@@ -53,59 +53,29 @@ export class ExpressionFunctionBase implements IExpressionFunction {
   }
 
   /**
-   * Evaluate the given arguments, as functions are strict in them, so the first error among them is their result.
+   * Evaluate the given arguments, synchronously as long as they are terms or variables, after which the remaining
+   * ones are evaluated concurrently. Functions are strict in their arguments, so the first error is their result.
    * @param args The argument expressions.
    * @param exprEval The evaluator.
    * @param mapping The bindings to evaluate against.
-   * @return The evaluated arguments, or the first error among them.
+   * @return The evaluated arguments or the first error among them,
+   * or the promise of all evaluated arguments if an argument must be evaluated asynchronously.
    */
-  public static async evaluateArguments(
+  public static evaluateArguments(
     args: Expression[],
     exprEval: IInternalEvaluator,
     mapping: IEvalContext['mapping'],
-  ): Promise<TermExpression[] | ExpressionError> {
-    return ExpressionFunctionBase.evaluateArgumentsDirectly(args, exprEval, mapping) ??
-      await ExpressionFunctionBase.evaluateArgumentsAsynchronously(args, exprEval, mapping);
-  }
-
-  /**
-   * Evaluate the given arguments concurrently, for arguments that cannot all be evaluated directly.
-   * @param args The argument expressions.
-   * @param exprEval The evaluator.
-   * @param mapping The bindings to evaluate against.
-   * @return The evaluated arguments, or the first error among them.
-   */
-  public static async evaluateArgumentsAsynchronously(
-    args: Expression[],
-    exprEval: IInternalEvaluator,
-    mapping: IEvalContext['mapping'],
-  ): Promise<TermExpression[] | ExpressionError> {
-    return valuesOrExpressionError(
-      await Promise.all(args.map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping))),
-    );
-  }
-
-  /**
-   * Evaluate the given arguments without creating promises, if they are all terms or variables,
-   * stopping at the first error among them.
-   * @param args The argument expressions.
-   * @param exprEval The evaluator.
-   * @param mapping The bindings to evaluate against.
-   * @return The evaluated arguments, the first error among them,
-   * or undefined if they must be evaluated asynchronously.
-   */
-  public static evaluateArgumentsDirectly(
-    args: Expression[],
-    exprEval: IInternalEvaluator,
-    mapping: IEvalContext['mapping'],
-  ): TermExpression[] | ExpressionError | undefined {
-    if (!exprEval.evaluateDirectly) {
-      return undefined;
-    }
+  ): TermExpression[] | ExpressionError | Promise<(TermExpression | ExpressionError)[]> {
     const terms: TermExpression[] = [];
-    for (const arg of args) {
-      const term = exprEval.evaluateDirectly(arg, mapping);
-      if (term === undefined || isExpressionError(term)) {
+    for (let index = 0; index < args.length; index++) {
+      const term = exprEval.evaluateDirectly?.(args[index], mapping);
+      if (term === undefined) {
+        return Promise.all([
+          ...terms,
+          ...args.slice(index).map(arg => exprEval.evaluatorExpressionEvaluation(arg, mapping)),
+        ]);
+      }
+      if (isExpressionError(term)) {
         return term;
       }
       terms.push(term);
@@ -147,9 +117,8 @@ export class TermFunctionBase extends ExpressionFunctionBase implements ITermFun
       arity,
       operator,
       apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        // Not using evaluateArguments, as awaiting the arguments that are evaluated directly delays the result.
-        const terms = ExpressionFunctionBase.evaluateArgumentsDirectly(args, exprEval, mapping) ??
-          await ExpressionFunctionBase.evaluateArgumentsAsynchronously(args, exprEval, mapping);
+        const evaluation = ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
+        const terms = evaluation instanceof Promise ? valuesOrExpressionError(await evaluation) : evaluation;
         return isExpressionError(terms) ? terms : this.applyOnTerms(terms, exprEval);
       },
     });

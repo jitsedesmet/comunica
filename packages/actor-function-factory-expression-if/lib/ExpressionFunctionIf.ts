@@ -2,6 +2,7 @@ import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
   effectiveBooleanValue,
+  evaluateArgument,
   isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
@@ -16,11 +17,11 @@ export class ExpressionFunctionIf extends ExpressionFunctionBase {
       arity: 3,
       operator: SparqlOperator.IF,
       apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const condition = effectiveBooleanValue(await exprEval.evaluatorExpressionEvaluation(args[0], mapping));
+        const condition = effectiveBooleanValue(await evaluateArgument(args[0], exprEval, mapping));
         if (isExpressionError(condition)) {
           return condition;
         }
-        return exprEval.evaluatorExpressionEvaluation(condition ? args[1] : args[2], mapping);
+        return evaluateArgument(condition ? args[1] : args[2], exprEval, mapping);
       },
     });
   }

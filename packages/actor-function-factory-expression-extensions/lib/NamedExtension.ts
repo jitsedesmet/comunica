@@ -6,6 +6,7 @@ import {
   isExpressionError,
   mapUnlessExpressionError,
   TermTransformer,
+  valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 
 interface NamedExtensionArgs {
@@ -19,7 +20,8 @@ export class NamedExtension extends ExpressionFunctionBase {
       arity: Number.POSITIVE_INFINITY,
       operator,
       apply: async({ args, exprEval, mapping }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const evaluatedArgs = await ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
+        const evaluation = ExpressionFunctionBase.evaluateArguments(args, exprEval, mapping);
+        const evaluatedArgs = evaluation instanceof Promise ? valuesOrExpressionError(await evaluation) : evaluation;
         if (isExpressionError(evaluatedArgs)) {
           return evaluatedArgs;
         }

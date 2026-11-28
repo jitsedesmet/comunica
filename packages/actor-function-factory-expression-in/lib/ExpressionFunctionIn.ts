@@ -6,6 +6,7 @@ import type {
 } from '@comunica/utils-expression-evaluator';
 import {
   bool,
+  evaluateArgument,
   InError,
   isExpressionError,
   SparqlOperator,
@@ -21,27 +22,22 @@ export class ExpressionFunctionIn extends ExpressionFunctionBase {
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.IN,
       apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const needle = exprEval.evaluateDirectly?.(args[0], mapping) ??
-          await exprEval.evaluatorExpressionEvaluation(args[0], mapping);
+        const needle = await evaluateArgument(args[0], exprEval, mapping);
         if (isExpressionError(needle)) {
           return needle;
         }
-        // The result of comparing to each item, which is only kept once an item errors
-        let results: (ExpressionError | false)[] | undefined;
+        let errors: ExpressionError[] | undefined;
         for (let index = 1; index < args.length; index++) {
-          const item = exprEval.evaluateDirectly?.(args[index], mapping) ??
-            await exprEval.evaluatorExpressionEvaluation(args[index], mapping);
+          const item = await evaluateArgument(args[index], exprEval, mapping);
           const equal = isExpressionError(item) ? item : this.equalityFunction.applyOnTerms([ needle, item ], exprEval);
           if (isExpressionError(equal)) {
-            results ??= Array.from({ length: index - 1 }, () => false);
-            results.push(equal);
+            errors ??= [];
+            errors.push(equal);
           } else if ((<BooleanLiteral> equal).typedValue) {
             return bool(true);
-          } else {
-            results?.push(false);
           }
         }
-        return results ? new InError(results) : bool(false);
+        return errors ? new InError(errors) : bool(false);
       },
     });
   }
