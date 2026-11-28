@@ -77,15 +77,19 @@ describe('NamedAggregator', () => {
     expect(logWarn).not.toHaveBeenCalled();
   });
 
-  it('should have no result when evaluating an argument errors', async() => {
-    const evaluate = jest.fn(async() => {
-      throw new Error('evaluation error');
-    });
-    evaluators[1].evaluate = evaluate;
+  it('should reject when evaluating an argument rejects', async() => {
+    jest.spyOn(evaluators[1], 'evaluate').mockRejectedValue(new Error('evaluation error'));
+    const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
+    await expect(namedAggregator.putBindings(bindingsXY())).rejects.toThrow('evaluation error');
+    expect(aggregator.put).not.toHaveBeenCalled();
+  });
+
+  it('should have no result when an argument evaluates to an expression error', async() => {
+    jest.spyOn(evaluators[1], 'evaluate').mockResolvedValue(new ExpressionError('expression error'));
     const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
     await namedAggregator.putBindings(bindingsXY());
     await namedAggregator.putBindings(bindingsXY());
-    expect(evaluate).toHaveBeenCalledTimes(1);
+    expect(evaluators[1].evaluate).toHaveBeenCalledTimes(1);
     expect(aggregator.put).not.toHaveBeenCalled();
     await expect(namedAggregator.result()).resolves.toBeUndefined();
     expect(aggregator.result).not.toHaveBeenCalled();
@@ -95,23 +99,12 @@ describe('NamedAggregator', () => {
       expect.any(Function),
     );
     expect(logWarn.mock.calls[0][1]()).toEqual({
-      error: new Error('evaluation error'),
+      error: 'expression error',
       bindings: `{
   "x": "\\"1\\"",
   "y": "\\"2\\""
 }`,
     });
-  });
-
-  it('should have no result when an argument evaluates to an expression error', async() => {
-    const error = new ExpressionError('expression error');
-    jest.spyOn(evaluators[1], 'evaluate').mockResolvedValue(error);
-    const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
-    await namedAggregator.putBindings(bindingsXY());
-    expect(aggregator.put).not.toHaveBeenCalled();
-    await expect(namedAggregator.result()).resolves.toBeUndefined();
-    expect(logWarn).toHaveBeenCalledTimes(1);
-    expect(logWarn.mock.calls[0][1]().error).toBe('expression error');
   });
 
   it('should not put arguments evaluated after an error occurred', async() => {
@@ -124,9 +117,7 @@ describe('NamedAggregator', () => {
         await evaluation;
         return DF.literal('2');
       })
-      .mockImplementationOnce(async() => {
-        throw new Error('evaluation error');
-      });
+      .mockResolvedValueOnce(new ExpressionError('expression error'));
     const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
     const putSlow = namedAggregator.putBindings(bindingsXY());
     await namedAggregator.putBindings(bindingsXY());
@@ -135,25 +126,26 @@ describe('NamedAggregator', () => {
     expect(aggregator.put).not.toHaveBeenCalled();
   });
 
-  it('should have no result when putting arguments errors', async() => {
-    aggregator.put = () => {
-      throw new Error('put error');
-    };
+  it('should have no result when putting arguments returns an expression error', async() => {
+    aggregator.put = () => new ExpressionError('put error');
     const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
     await namedAggregator.putBindings(bindingsXY());
     await expect(namedAggregator.result()).resolves.toBeUndefined();
     expect(logWarn).toHaveBeenCalledTimes(1);
-    expect(logWarn).toHaveBeenCalledWith(
-      'Error occurred while aggregating with extension aggregate http://example.org/median.',
-      expect.any(Function),
-    );
-    expect(logWarn.mock.calls[0][1]().error).toEqual(new Error('put error'));
+    expect(logWarn.mock.calls[0][1]().error).toBe('put error');
   });
 
-  it('should have no result when the result errors', async() => {
-    aggregator.result = async() => {
-      throw new Error('result error');
+  it('should reject when putting arguments throws', async() => {
+    aggregator.put = () => {
+      throw new Error('put error');
     };
+    const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
+    await expect(namedAggregator.putBindings(bindingsXY()))
+      .rejects.toThrow('Error thrown in http://example.org/median: put error');
+  });
+
+  it('should have no result when the result is an expression error', async() => {
+    aggregator.result = async() => new ExpressionError('result error');
     const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
     await expect(namedAggregator.result()).resolves.toBeUndefined();
     expect(logWarn).toHaveBeenCalledTimes(1);
@@ -161,6 +153,14 @@ describe('NamedAggregator', () => {
       'Error occurred while computing the result of extension aggregate http://example.org/median.',
       expect.any(Function),
     );
-    expect(logWarn.mock.calls[0][1]()).toEqual({ error: new Error('result error') });
+    expect(logWarn.mock.calls[0][1]()).toEqual({ error: 'result error' });
+  });
+
+  it('should reject when the result throws', async() => {
+    aggregator.result = async() => {
+      throw new Error('result error');
+    };
+    const namedAggregator = new NamedAggregator(name, evaluators, false, aggregator, logWarn);
+    await expect(namedAggregator.result()).rejects.toThrow('Error thrown in http://example.org/median: result error');
   });
 });

@@ -4,7 +4,7 @@ import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-e
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext } from '@comunica/types';
-import { ExpressionError, SparqlOperator } from '@comunica/utils-expression-evaluator';
+import { SparqlOperator } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   BF,
@@ -161,15 +161,15 @@ describe('SumAggregator', () => {
 
   describe('with an addition that errors', () => {
     it('has no result', async() => {
-      const aggregator = new SumAggregator(
-        await expressionEvaluatorFactory.run({ algExpr: makeAggregate('sum').expression, context }, undefined),
-        false,
-        DF,
-        <any> { applyOnTerms: () => new ExpressionError('addition error') },
-      );
+      const aggregator = await createAggregator({
+        expressionEvaluatorFactory,
+        mediatorFunctionFactory,
+        context,
+        distinct: false,
+      });
       const input = [
         BF.bindings([[ DF.variable('x'), termInt('1') ]]),
-        BF.bindings([[ DF.variable('x'), termInt('2') ]]),
+        BF.bindings([[ DF.variable('x'), termInt('non-lexical') ]]),
       ];
       await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });

@@ -1,8 +1,18 @@
 import { KeysExpressionEvaluator } from '@comunica/context-entries';
-import type { IExpressionEvaluator, ISuperTypeProvider } from '@comunica/types';
+import type { IExpressionEvaluator, ISuperTypeProvider, ITermComparator, TermExpression } from '@comunica/types';
 import * as Eval from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 import * as RdfString from 'rdf-string';
+
+/**
+ * Check if an aggregate skips a solution because of the evaluation of its arguments,
+ * as aggregates ignore solutions for which an argument is unbound, rather than leaving their result unbound.
+ * @param evaluation The evaluated argument, or the first error of evaluating the arguments.
+ * @return If the solution is skipped.
+ */
+export function isSkippedByAggregates(evaluation: unknown): boolean {
+  return evaluation instanceof Eval.UnboundVariableError;
+}
 
 /**
  * This is the base class for all aggregators.
@@ -60,10 +70,7 @@ export abstract class AggregateEvaluator {
       return;
     }
     const term = await this.evaluator.evaluate(bindings);
-    // Per SPARQL spec, aggregate functions ignore unbound variables.
-    // An UnboundVariableError simply means this binding has no value for the aggregate variable,
-    // so we skip it rather than treating it as an error (which would cause the entire aggregate to fail).
-    if (this.errorOccurred || term instanceof Eval.UnboundVariableError) {
+    if (this.errorOccurred || isSkippedByAggregates(term)) {
       return;
     }
     if (Eval.isExpressionError(term) || Eval.isExpressionError(this.putDistinctTerm(term))) {
@@ -112,16 +119,56 @@ export abstract class AggregateEvaluator {
    * @return The numeric literal, or the expression error if the term is no numeric literal.
    */
   protected termToNumericOrError(term: RDF.Term): Eval.NumericLiteral | Eval.ExpressionError {
-    if (term.termType !== 'Literal') {
+    const literal = this.termToLiteralOrError(term);
+    if (Eval.isExpressionError(literal)) {
+      return literal;
+    }
+    if (!Eval.isSubTypeOf(literal.datatype.value, Eval.TypeAlias.SPARQL_NUMERIC, this.superTypeProvider)) {
       return new Eval.ExpressionError(
-        `Term with value ${term.value} has type ${term.termType} and is not a numeric literal`,
+        `Term datatype ${literal.datatype.value} with value ${literal.value} is not a numeric literal`,
       );
     }
-    if (!Eval.isSubTypeOf(term.datatype.value, Eval.TypeAlias.SPARQL_NUMERIC, this.superTypeProvider)) {
-      return new Eval.ExpressionError(
-        `Term datatype ${term.datatype.value} with value ${term.value} has type ${term.termType} and is not a numeric literal`,
-      );
+    return <Eval.NumericLiteral> this.termTransformer.transformLiteral(literal);
+  }
+
+  /**
+   * Add a term to a sum of numeric literals, as SUM and AVG do.
+   * @param sum The sum so far, or undefined if no term has been added yet.
+   * @param term The evaluated term.
+   * @param add The addition of two numeric literals.
+   * @return The new sum, or the expression error if the term is no numeric literal or cannot be added.
+   */
+  protected addToSum(
+    sum: Eval.NumericLiteral | undefined,
+    term: RDF.Term,
+    add: (left: Eval.NumericLiteral, right: Eval.NumericLiteral) => TermExpression | Eval.ExpressionError,
+  ): Eval.NumericLiteral | Eval.ExpressionError {
+    const numericTerm = this.termToNumericOrError(term);
+    if (sum === undefined || Eval.isExpressionError(numericTerm)) {
+      return numericTerm;
     }
-    return <Eval.NumericLiteral> this.termTransformer.transformLiteral(term);
+    return <Eval.NumericLiteral | Eval.ExpressionError> add(sum, numericTerm);
+  }
+
+  /**
+   * Keep the most extreme literal, as MIN and MAX do.
+   * @param extreme The most extreme literal so far, or undefined if no term has been aggregated yet.
+   * @param term The evaluated term.
+   * @param comparator The comparator that orders terms.
+   * @param replacingOrder The order of the most extreme literal so far, compared to the term, that makes the term
+   * the most extreme literal.
+   * @return The new most extreme literal, or the expression error if the term is no literal.
+   */
+  protected mostExtremeLiteral(
+    extreme: RDF.Literal | undefined,
+    term: RDF.Term,
+    comparator: ITermComparator,
+    replacingOrder: -1 | 1,
+  ): RDF.Literal | Eval.ExpressionError {
+    const literal = this.termToLiteralOrError(term);
+    if (Eval.isExpressionError(literal) || extreme === undefined) {
+      return literal;
+    }
+    return comparator.orderTypes(extreme, literal) === replacingOrder ? literal : extreme;
   }
 }

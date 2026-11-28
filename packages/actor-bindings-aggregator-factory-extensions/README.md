@@ -36,7 +36,9 @@ SELECT (ex:median(?o) AS ?median) WHERE { ?s ?p ?o } GROUP BY ?s`, {
 Like for the built-in aggregates:
 * With `DISTINCT`, each distinct list of arguments is only put once.
 * Solutions for which an argument uses an unbound variable are skipped.
-* Errors evaluating the arguments, or thrown by the aggregator, leave the result unbound.
+* Expression errors of evaluating the arguments leave the result unbound,
+  as do `ExpressionError`s (from `@comunica/types`) that `put` or `result` return.
+* Errors that the aggregator throws fail the query.
 
 This module is part of the [Comunica framework](https://github.com/comunica/comunica),
 and should only be used by [developers that want to build their own query engine](https://comunica.dev/docs/modify/).

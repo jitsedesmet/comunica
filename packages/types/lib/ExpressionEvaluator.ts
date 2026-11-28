@@ -50,7 +50,8 @@ Promise<AsyncExtensionFunction | undefined>;
 
 /**
  * The aggregator of an extension aggregate for a single group.
- * Errors thrown by it, and errors evaluating the arguments of the aggregate call, leave the result unbound.
+ * An {@link ExpressionError} that it returns, or that evaluating the arguments of the aggregate call results in,
+ * leaves the result unbound, while errors it throws are reported as an `ExtensionFunctionError` that fails the query.
  */
 export interface IExtensionAggregator {
   /**
@@ -58,12 +59,14 @@ export interface IExtensionAggregator {
    * Solutions for which an argument uses an unbound variable are skipped.
    * If the aggregate is called with DISTINCT, each distinct list of arguments is only put once.
    * @param args the evaluated arguments.
+   * @return Nothing, or an expression error to leave the result unbound.
    */
-  put: (args: RDF.Term[]) => void | Promise<void>;
+  put: (args: RDF.Term[]) => void | ExpressionError | Promise<void | ExpressionError>;
   /**
-   * The result of aggregating all arguments that have been put, or undefined to leave the result unbound.
+   * The result of aggregating all arguments that have been put.
+   * @return The result, or undefined or an expression error to leave the result unbound.
    */
-  result: () => RDF.Term | undefined | Promise<RDF.Term | undefined>;
+  result: () => RDF.Term | undefined | ExpressionError | Promise<RDF.Term | undefined | ExpressionError>;
 }
 /**
  * Creates the aggregator of an extension aggregate for a single group.

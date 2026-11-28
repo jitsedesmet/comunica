@@ -24,19 +24,12 @@ export class SumAggregator extends AggregateEvaluator {
   }
 
   public putTerm(term: RDF.Term): void | ExpressionError {
-    const numericTerm = this.termToNumericOrError(term);
-    if (isExpressionError(numericTerm)) {
-      return numericTerm;
-    }
-    if (this.state === undefined) {
-      this.state = numericTerm;
-      return;
-    }
-    const sum = this.additionFunction.applyOnTerms([ this.state, numericTerm ], this.evaluator);
+    const sum = this.addToSum(this.state, term, (left, right) =>
+      this.additionFunction.applyOnTerms([ left, right ], this.evaluator));
     if (isExpressionError(sum)) {
       return sum;
     }
-    this.state = <NumericLiteral> sum;
+    this.state = sum;
   }
 
   public termResult(): RDF.Term | undefined {

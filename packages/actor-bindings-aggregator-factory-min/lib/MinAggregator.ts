@@ -6,7 +6,7 @@ import { isExpressionError } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
 
 export class MinAggregator extends AggregateEvaluator implements IBindingsAggregator {
-  private state: RDF.Term | undefined = undefined;
+  private state: RDF.Literal | undefined = undefined;
 
   public constructor(
     evaluator: IExpressionEvaluator,
@@ -17,13 +17,11 @@ export class MinAggregator extends AggregateEvaluator implements IBindingsAggreg
   }
 
   public putTerm(term: RDF.Term): void | ExpressionError {
-    const literal = this.termToLiteralOrError(term);
-    if (isExpressionError(literal)) {
-      return literal;
+    const extreme = this.mostExtremeLiteral(this.state, term, this.orderByEvaluator, 1);
+    if (isExpressionError(extreme)) {
+      return extreme;
     }
-    if (this.state === undefined || this.orderByEvaluator.orderTypes(this.state, literal) === 1) {
-      this.state = literal;
-    }
+    this.state = extreme;
   }
 
   public termResult(): RDF.Term | undefined {

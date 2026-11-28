@@ -5,7 +5,7 @@ import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-e
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext } from '@comunica/types';
-import { ExpressionError, IntegerLiteral, SparqlOperator } from '@comunica/utils-expression-evaluator';
+import { SparqlOperator } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   BF,
@@ -159,13 +159,18 @@ describe('AverageAggregator', () => {
   });
 
   describe('with erroring input', () => {
-    it('has no result for terms that are not numeric', async() => {
-      const aggregator = await createAggregator({
+    let aggregator: IBindingsAggregator;
+
+    beforeEach(async() => {
+      aggregator = await createAggregator({
         expressionEvaluatorFactory,
         context,
         distinct: false,
         mediatorFunctionFactory,
       });
+    });
+
+    it('has no result for terms that are not numeric', async() => {
       const input = [
         BF.bindings([[ DF.variable('x'), termInt('1') ]]),
         BF.bindings([[ DF.variable('x'), nonLiteral() ]]),
@@ -174,31 +179,16 @@ describe('AverageAggregator', () => {
     });
 
     it('has no result if the addition errors', async() => {
-      const aggregator = new AverageAggregator(
-        await expressionEvaluatorFactory.run({ algExpr: makeAggregate('avg').expression, context }, undefined),
-        false,
-        DF,
-        <any> { applyOnTerms: () => new ExpressionError('addition error') },
-        <any> {},
-      );
       const input = [
         BF.bindings([[ DF.variable('x'), termInt('1') ]]),
-        BF.bindings([[ DF.variable('x'), termInt('2') ]]),
+        BF.bindings([[ DF.variable('x'), termInt('non-lexical') ]]),
       ];
       await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });
 
     it('has no result if the division errors', async() => {
-      const aggregator = new AverageAggregator(
-        await expressionEvaluatorFactory.run({ algExpr: makeAggregate('avg').expression, context }, undefined),
-        false,
-        DF,
-        <any> { applyOnTerms: () => new IntegerLiteral(3) },
-        <any> { applyOnTerms: () => new ExpressionError('division error') },
-      );
       const input = [
-        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
-        BF.bindings([[ DF.variable('x'), termInt('2') ]]),
+        BF.bindings([[ DF.variable('x'), termInt('non-lexical') ]]),
       ];
       await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });
