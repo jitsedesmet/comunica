@@ -5,7 +5,7 @@ import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-e
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext } from '@comunica/types';
-import { SparqlOperator } from '@comunica/utils-expression-evaluator';
+import { ExpressionError, SparqlOperator } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   BF,
@@ -17,6 +17,7 @@ import {
   getMockEEFactory,
   termInt,
   makeAggregate,
+  nonLiteral,
 } from '@comunica/utils-jest';
 import type * as RDF from '@rdfjs/types';
 import { AverageAggregator } from '../lib/AverageAggregator';
@@ -154,6 +155,37 @@ describe('AverageAggregator', () => {
 
     it('with respect to empty input', async() => {
       await expect(runAggregator(aggregator, [])).resolves.toEqual(termInt('0'));
+    });
+  });
+
+  describe('with erroring input', () => {
+    it('has no result for terms that are not numeric', async() => {
+      const aggregator = await createAggregator({
+        expressionEvaluatorFactory,
+        context,
+        distinct: false,
+        mediatorFunctionFactory,
+      });
+      const input = [
+        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
+        BF.bindings([[ DF.variable('x'), nonLiteral() ]]),
+      ];
+      await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
+    });
+
+    it('has no result if the addition errors', async() => {
+      const aggregator = new AverageAggregator(
+        await expressionEvaluatorFactory.run({ algExpr: makeAggregate('avg').expression, context }, undefined),
+        false,
+        DF,
+        <any> { applyOnTerms: () => new ExpressionError('addition error') },
+        <any> {},
+      );
+      const input = [
+        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
+        BF.bindings([[ DF.variable('x'), termInt('2') ]]),
+      ];
+      await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });
   });
 });

@@ -33,7 +33,12 @@ export abstract class AggregateEvaluator {
     this.variableValues = new Set();
   }
 
-  protected abstract putTerm(term: RDF.Term): void;
+  /**
+   * Aggregate the given term.
+   * @param term The evaluated term.
+   * @return Nothing, or the expression error if the term cannot be aggregated, which leaves the result unbound.
+   */
+  protected abstract putTerm(term: RDF.Term): void | Eval.ExpressionError;
   protected abstract termResult(): RDF.Term | undefined;
 
   public emptyValueTerm(): RDF.Term | undefined {
@@ -71,21 +76,29 @@ export abstract class AggregateEvaluator {
       if (term instanceof Eval.UnboundVariableError || this.errorOccurred) {
         return;
       }
-      if (Eval.isExpressionError(term)) {
-        this.safeThrow(term);
-        return;
-      }
-
-      // Handle DISTINCT before putting the term
-      if (!this.distinct || !this.variableValues.has(RdfString.termToString(term))) {
-        this.putTerm(term);
-        if (this.distinct) {
-          this.variableValues.add(RdfString.termToString(term));
-        }
+      const error = Eval.isExpressionError(term) ? term : this.putDistinctTerm(term);
+      if (Eval.isExpressionError(error)) {
+        this.safeThrow(error);
       }
     } catch (error: unknown) {
       this.safeThrow(error);
     }
+  }
+
+  /**
+   * Aggregate the given term, unless the aggregate is DISTINCT and the term has been aggregated before.
+   * @param term The evaluated term.
+   * @return Nothing, or the expression error if the term cannot be aggregated.
+   */
+  private putDistinctTerm(term: RDF.Term): void | Eval.ExpressionError {
+    if (this.distinct) {
+      const key = RdfString.termToString(term);
+      if (this.variableValues.has(key)) {
+        return;
+      }
+      this.variableValues.add(key);
+    }
+    return this.putTerm(term);
   }
 
   public async result(): Promise<RDF.Term | undefined> {
@@ -103,12 +116,33 @@ export abstract class AggregateEvaluator {
     }
   }
 
-  protected termToNumericOrError(term: RDF.Term): Eval.NumericLiteral {
+  /**
+   * Get the given term as a literal, as aggregates such as MIN and MAX only accept literals.
+   * @param term The evaluated term.
+   * @return The literal, or the expression error if the term is no literal.
+   */
+  protected termToLiteralOrError(term: RDF.Term): RDF.Literal | Eval.ExpressionError {
     if (term.termType !== 'Literal') {
-      throw new Error(`Term with value ${term.value} has type ${term.termType} and is not a numeric literal`);
-    } else if (
-      !Eval.isSubTypeOf(term.datatype.value, Eval.TypeAlias.SPARQL_NUMERIC, this.superTypeProvider)) {
-      throw new Error(`Term datatype ${term.datatype.value} with value ${term.value} has type ${term.termType} and is not a numeric literal`);
+      return new Eval.ExpressionError(`Term with value ${term.value} has type ${term.termType} and is not a literal`);
+    }
+    return term;
+  }
+
+  /**
+   * Get the given term as a numeric literal, as aggregates such as SUM and AVG only accept numeric literals.
+   * @param term The evaluated term.
+   * @return The numeric literal, or the expression error if the term is no numeric literal.
+   */
+  protected termToNumericOrError(term: RDF.Term): Eval.NumericLiteral | Eval.ExpressionError {
+    if (term.termType !== 'Literal') {
+      return new Eval.ExpressionError(
+        `Term with value ${term.value} has type ${term.termType} and is not a numeric literal`,
+      );
+    }
+    if (!Eval.isSubTypeOf(term.datatype.value, Eval.TypeAlias.SPARQL_NUMERIC, this.superTypeProvider)) {
+      return new Eval.ExpressionError(
+        `Term datatype ${term.datatype.value} with value ${term.value} has type ${term.termType} and is not a numeric literal`,
+      );
     }
     return <Eval.NumericLiteral> this.termTransformer.transformLiteral(term);
   }

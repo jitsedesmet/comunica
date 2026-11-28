@@ -4,7 +4,7 @@ import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-e
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext } from '@comunica/types';
-import { SparqlOperator } from '@comunica/utils-expression-evaluator';
+import { ExpressionError, SparqlOperator } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   BF,
@@ -156,6 +156,22 @@ describe('SumAggregator', () => {
 
     it('with respect to empty input', async() => {
       await expect(runAggregator(aggregator, [])).resolves.toEqual(termInt('0'));
+    });
+  });
+
+  describe('with an addition that errors', () => {
+    it('has no result', async() => {
+      const aggregator = new SumAggregator(
+        await expressionEvaluatorFactory.run({ algExpr: makeAggregate('sum').expression, context }, undefined),
+        false,
+        DF,
+        <any> { applyOnTerms: () => new ExpressionError('addition error') },
+      );
+      const input = [
+        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
+        BF.bindings([[ DF.variable('x'), termInt('2') ]]),
+      ];
+      await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });
   });
 });

@@ -28,16 +28,21 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
     return Eval.typedLiteral('0', Eval.TypeURL.XSD_INTEGER);
   }
 
-  public putTerm(term: RDF.Term): void {
-    if (this.state === undefined) {
-      const sum = this.termToNumericOrError(term);
-      this.state = { sum, count: 1 };
-    } else {
-      const internalTerm = this.termToNumericOrError(term);
-      this.state.sum = <Eval.NumericLiteral> Eval.throwIfExpressionError(this.additionFunction
-        .applyOnTerms([ this.state.sum, internalTerm ], this.evaluator));
-      this.state.count++;
+  public putTerm(term: RDF.Term): void | Eval.ExpressionError {
+    const numericTerm = this.termToNumericOrError(term);
+    if (Eval.isExpressionError(numericTerm)) {
+      return numericTerm;
     }
+    if (this.state === undefined) {
+      this.state = { sum: numericTerm, count: 1 };
+      return;
+    }
+    const sum = this.additionFunction.applyOnTerms([ this.state.sum, numericTerm ], this.evaluator);
+    if (Eval.isExpressionError(sum)) {
+      return sum;
+    }
+    this.state.sum = <Eval.NumericLiteral> sum;
+    this.state.count++;
   }
 
   public termResult(): RDF.Term | undefined {

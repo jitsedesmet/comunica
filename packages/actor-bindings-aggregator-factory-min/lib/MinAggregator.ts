@@ -1,7 +1,8 @@
 import type { IBindingsAggregator } from '@comunica/bus-bindings-aggregator-factory';
 import { AggregateEvaluator } from '@comunica/bus-bindings-aggregator-factory';
 import type { ITermComparator } from '@comunica/bus-term-comparator-factory';
-import type { IExpressionEvaluator } from '@comunica/types';
+import type { ExpressionError, IExpressionEvaluator } from '@comunica/types';
+import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 
 export class MinAggregator extends AggregateEvaluator implements IBindingsAggregator {
@@ -16,14 +17,13 @@ export class MinAggregator extends AggregateEvaluator implements IBindingsAggreg
     super(evaluator, distinct, throwError);
   }
 
-  public putTerm(term: RDF.Term): void {
-    if (term.termType !== 'Literal') {
-      throw new Error(`Term with value ${term.value} has type ${term.termType} and is not a literal`);
+  public putTerm(term: RDF.Term): void | ExpressionError {
+    const literal = this.termToLiteralOrError(term);
+    if (isExpressionError(literal)) {
+      return literal;
     }
-    if (this.state === undefined) {
-      this.state = term;
-    } else if (this.orderByEvaluator.orderTypes(this.state, term) === 1) {
-      this.state = term;
+    if (this.state === undefined || this.orderByEvaluator.orderTypes(this.state, literal) === 1) {
+      this.state = literal;
     }
   }
 
