@@ -6,7 +6,6 @@ import type {
 } from '@comunica/utils-expression-evaluator';
 import {
   bool,
-  evaluateArgument,
   InError,
   isExpressionError,
   SparqlOperator,
@@ -22,13 +21,15 @@ export class ExpressionFunctionIn extends ExpressionFunctionBase {
       arity: Number.POSITIVE_INFINITY,
       operator: SparqlOperator.IN,
       apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
-        const needle = await evaluateArgument(args[0], exprEval, mapping);
+        const needle = exprEval.evaluateDirectly?.(args[0], mapping) ??
+          await exprEval.evaluatorExpressionEvaluation(args[0], mapping);
         if (isExpressionError(needle)) {
           return needle;
         }
         let errors: ExpressionError[] | undefined;
         for (let index = 1; index < args.length; index++) {
-          const item = await evaluateArgument(args[index], exprEval, mapping);
+          const item = exprEval.evaluateDirectly?.(args[index], mapping) ??
+            await exprEval.evaluatorExpressionEvaluation(args[index], mapping);
           const equal = isExpressionError(item) ? item : this.equalityFunction.applyOnTerms([ needle, item ], exprEval);
           if (isExpressionError(equal)) {
             errors ??= [];

@@ -8,7 +8,6 @@ export {
   bool,
   negateBooleanLiteral,
   effectiveBooleanValue,
-  evaluateArgument,
   evaluateLogicalConnective,
   string,
   double,

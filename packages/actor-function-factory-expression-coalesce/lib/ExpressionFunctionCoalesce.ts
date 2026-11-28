@@ -2,7 +2,6 @@ import { ExpressionFunctionBase } from '@comunica/bus-function-factory';
 import type { ExpressionError, IEvalContext, TermExpression } from '@comunica/types';
 import {
   CoalesceError,
-  evaluateArgument,
   isExpressionError,
   SparqlOperator,
 } from '@comunica/utils-expression-evaluator';
@@ -19,7 +18,8 @@ export class ExpressionFunctionCoalesce extends ExpressionFunctionBase {
       apply: async({ args, mapping, exprEval }: IEvalContext): Promise<TermExpression | ExpressionError> => {
         const errors: ExpressionError[] = [];
         for (const expr of args) {
-          const result = await evaluateArgument(expr, exprEval, mapping);
+          const result = exprEval.evaluateDirectly?.(expr, mapping) ??
+            await exprEval.evaluatorExpressionEvaluation(expr, mapping);
           if (!isExpressionError(result)) {
             return result;
           }
