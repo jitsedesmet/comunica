@@ -166,7 +166,7 @@ runFuncTestTable({
 
 A `rejectionTable` instead asserts that evaluation rejects, as it does for errors that are no expression errors,
 such as a function that is not implemented.
-The `testArray`, `errorArray` and `rejectionArray` options take arrays of rows instead.
+The `testArray` and `errorArray` options take arrays of rows instead.
 
 The remaining options are documented on the `FuncTestTableConfig` type.
 When a table is too restrictive, use `generalEvaluate` instead, which evaluates a full expression string.

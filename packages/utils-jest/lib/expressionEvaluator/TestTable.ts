@@ -1,4 +1,5 @@
 import { stringToTermPrefix, template } from './Aliases';
+import type { IGeneralEvaluationArg } from './generalEvaluation';
 import { generalErrorEvaluation, generalEvaluate } from './generalEvaluation';
 import type { TestTableConfig } from './utils';
 
@@ -29,19 +30,28 @@ type Row = string[];
  * `
  */
 abstract class Table<RowType extends Row> {
-  protected abstract readonly def: TestTableConfig;
   /**
    * The rows that must evaluate to the term at their end.
    */
-  protected abstract readonly resultRows: RowType[];
+  protected readonly resultRows: RowType[];
   /**
    * The rows that must evaluate to an expression error with the message at their end.
    */
-  protected abstract readonly errorRows: RowType[];
+  protected readonly errorRows: RowType[];
   /**
    * The rows whose evaluation must reject with the message at their end.
    */
-  protected abstract readonly rejectionRows: RowType[];
+  protected readonly rejectionRows: RowType[];
+
+  /**
+   * @param def The configuration of the tests.
+   * @param parser The parser of the tables of the configuration, or undefined to take its arrays.
+   */
+  protected constructor(protected readonly def: TestTableConfig, parser?: TableParser<RowType>) {
+    this.resultRows = parser ? parser.parseTable(def.testTable) : <RowType[]> (def.testArray ?? []);
+    this.errorRows = parser ? parser.parseTable(def.errorTable) : <RowType[]> (def.errorArray ?? []);
+    this.rejectionRows = parser?.parseTable(def.rejectionTable) ?? [];
+  }
 
   public test(): void {
     const { operation } = this.def;
@@ -67,54 +77,42 @@ abstract class Table<RowType extends Row> {
   }
 
   protected async testExpression(expr: string, result: string): Promise<void> {
-    const { config, additionalPrefixes, exprEvalFactory } = this.def;
     const aliases = this.def.aliases ?? {};
-    result = aliases[result] || result;
-    const evaluated = await generalEvaluate({
-      expression: template(expr, additionalPrefixes),
-      generalEvaluationConfig: config,
-      exprEvalFactory,
-      toAlgebraParse: this.def.toAlgebraParse,
-    });
-    expect(evaluated.asyncResult).toEqual(stringToTermPrefix(result, additionalPrefixes));
+    const evaluated = await generalEvaluate(this.evaluationArgument(expr));
+    expect(evaluated.asyncResult).toEqual(stringToTermPrefix(aliases[result] || result, this.def.additionalPrefixes));
   }
 
   protected async testErrorExpression(expr: string, error: string): Promise<void> {
-    const { config, additionalPrefixes, exprEvalFactory } = this.def;
-    const result = await generalErrorEvaluation({
-      expression: template(expr, additionalPrefixes),
-      generalEvaluationConfig: config,
-      exprEvalFactory,
-      toAlgebraParse: this.def.toAlgebraParse,
-    });
+    const result = await generalErrorEvaluation(this.evaluationArgument(expr));
     expect(result).toBeDefined();
-    expect(result!.asyncError.message).toContain(error);
+    expect(result!.message).toContain(error);
   }
 
   protected async testRejectingExpression(expr: string, error: string): Promise<void> {
-    const { config, additionalPrefixes, exprEvalFactory } = this.def;
-    await expect(generalEvaluate({
+    await expect(generalErrorEvaluation(this.evaluationArgument(expr))).rejects.toThrow(error);
+  }
+
+  /**
+   * Describe the evaluation of an expression, according to the configuration of the tests.
+   * @param expr The expression.
+   * @return The description of the evaluation.
+   */
+  private evaluationArgument(expr: string): IGeneralEvaluationArg {
+    const { config, additionalPrefixes, exprEvalFactory, toAlgebraParse } = this.def;
+    return {
       expression: template(expr, additionalPrefixes),
       generalEvaluationConfig: config,
       exprEvalFactory,
-      toAlgebraParse: this.def.toAlgebraParse,
-    })).rejects.toThrow(error);
+      toAlgebraParse,
+    };
   }
 
   protected abstract format(operation: string, row: RowType): string;
 }
 
 export class VariableTable extends Table<string[]> {
-  protected readonly resultRows: string[][];
-  protected readonly errorRows: string[][];
-  protected readonly rejectionRows: string[][];
-
-  public constructor(protected readonly def: TestTableConfig) {
-    super();
-    const parser = new VariableTableParser();
-    this.resultRows = parser.parseTable(def.testTable);
-    this.errorRows = parser.parseTable(def.errorTable);
-    this.rejectionRows = parser.parseTable(def.rejectionTable);
+  public constructor(def: TestTableConfig) {
+    super(def, new VariableTableParser());
   }
 
   protected format(operation: string, row: string[]): string {
@@ -126,16 +124,8 @@ export class VariableTable extends Table<string[]> {
 }
 
 export class UnaryTable extends Table<[string, string]> {
-  protected readonly resultRows: [string, string][];
-  protected readonly errorRows: [string, string][];
-  protected readonly rejectionRows: [string, string][];
-
-  public constructor(protected readonly def: TestTableConfig) {
-    super();
-    const parser = new UnaryTableParser();
-    this.resultRows = parser.parseTable(def.testTable);
-    this.errorRows = parser.parseTable(def.errorTable);
-    this.rejectionRows = parser.parseTable(def.rejectionTable);
+  public constructor(def: TestTableConfig) {
+    super(def, new UnaryTableParser());
   }
 
   protected format(operation: string, row: [string, string]): string {
@@ -150,16 +140,8 @@ export class UnaryTable extends Table<[string, string]> {
 }
 
 export class BinaryTable extends Table<[string, string, string]> {
-  protected readonly resultRows: [string, string, string][];
-  protected readonly errorRows: [string, string, string][];
-  protected readonly rejectionRows: [string, string, string][];
-
-  public constructor(protected readonly def: TestTableConfig) {
-    super();
-    const parser = new BinaryTableParser();
-    this.resultRows = parser.parseTable(def.testTable);
-    this.errorRows = parser.parseTable(def.errorTable);
-    this.rejectionRows = parser.parseTable(def.rejectionTable);
+  public constructor(def: TestTableConfig) {
+    super(def, new BinaryTableParser());
   }
 
   protected format(operation: string, row: [string, string, string]): string {
@@ -174,15 +156,8 @@ export class BinaryTable extends Table<[string, string, string]> {
 }
 
 export class ArrayTable extends Table<string[]> {
-  protected readonly resultRows: string[][];
-  protected readonly errorRows: string[][];
-  protected readonly rejectionRows: string[][];
-
-  public constructor(protected readonly def: TestTableConfig) {
-    super();
-    this.resultRows = def.testArray ?? [];
-    this.errorRows = def.errorArray ?? [];
-    this.rejectionRows = def.rejectionArray ?? [];
+  public constructor(def: TestTableConfig) {
+    super(def);
   }
 
   protected format(operation: string, row: string[]): string {

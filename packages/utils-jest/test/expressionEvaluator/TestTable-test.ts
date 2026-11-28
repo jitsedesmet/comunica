@@ -197,7 +197,7 @@ describe('TestTable', () => {
         operation: 'op',
         arity: 2,
         notation: Notation.Infix,
-      })).toThrow('Can not test if no test, error, or rejection table or array is provided');
+      })).toThrow('Can not test if no test, error, or rejection table, or test or error array is provided');
     });
 
     it('throws when arrays and tables are combined', () => {
@@ -209,7 +209,7 @@ describe('TestTable', () => {
         errorTable: `
           1 2 = 'error'
         `,
-      })).toThrow('Can not combine test, error, or rejection arrays with test, error, or rejection tables');
+      })).toThrow('Can not combine test or error arrays with test, error, or rejection tables');
     });
 
     it('throws when VariableTableParser receives an unparseable row', () => {
@@ -255,7 +255,7 @@ describe('TestTable', () => {
         expression: 'anything',
         toAlgebraParse: unboundVariableAlgebraParser,
       });
-      expect(result!.asyncError.message).toContain('Unbound variable');
+      expect(result!.message).toContain('Unbound variable');
     });
 
     it('returns undefined when the expression does not throw', async() => {

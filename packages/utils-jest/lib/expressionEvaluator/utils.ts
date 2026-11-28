@@ -64,24 +64,19 @@ export type TestTableConfig = ITestTableConfigBase & {
    * Result can be '' if the message doesn't need to be checked.
    */
   errorArray?: string[][];
-  /**
-   * Test array that will check if the evaluation rejects with a given message, such as for programming errors.
-   * Result can be '' if the message doesn't need to be checked.
-   */
-  rejectionArray?: string[][];
   toAlgebraParse?: (query: string) => Algebra.Operation;
 };
 
 export function runTestTable(arg: TestTableConfig): void {
-  const usesArrays = Boolean(arg.testArray ?? arg.errorArray ?? arg.rejectionArray);
+  const usesArrays = Boolean(arg.testArray ?? arg.errorArray);
   const usesTables = Boolean(arg.testTable ?? arg.errorTable ?? arg.rejectionTable);
   if (!usesArrays && !usesTables) {
     // We throw this error and don't just say all is well because not providing a table is probably a user mistake.
-    throw new Error('Can not test if no test, error, or rejection table or array is provided');
+    throw new Error('Can not test if no test, error, or rejection table, or test or error array is provided');
   }
   if (usesArrays && usesTables) {
     // Array tables would silently skip the rows of string tables
-    throw new Error('Can not combine test, error, or rejection arrays with test, error, or rejection tables');
+    throw new Error('Can not combine test or error arrays with test, error, or rejection tables');
   }
 
   let testTable: ArrayTable | UnaryTable | BinaryTable | VariableTable;

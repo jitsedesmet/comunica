@@ -30,8 +30,7 @@ export interface IGeneralEvaluationArg {
  * @param arg The expression and the configuration of its evaluation.
  * @return The resulting term, while expression errors reject.
  */
-export async function generalEvaluate(arg: IGeneralEvaluationArg):
-Promise<{ asyncResult: RDF.Term; syncResult?: RDF.Term }> {
+export async function generalEvaluate(arg: IGeneralEvaluationArg): Promise<{ asyncResult: RDF.Term }> {
   const bindings: RDF.Bindings = arg.bindings ? arg.bindings : BF.bindings();
   const asyncResult = await evaluateAsync(
     arg.expression,
@@ -55,8 +54,7 @@ Promise<{ asyncResult: RDF.Term; syncResult?: RDF.Term }> {
  * @param arg The expression and the configuration of its evaluation.
  * @return The expression error that the evaluation resulted in, if any.
  */
-export async function generalErrorEvaluation(arg: IGeneralEvaluationArg):
-Promise<{ asyncError: ExpressionError } | undefined> {
+export async function generalErrorEvaluation(arg: IGeneralEvaluationArg): Promise<ExpressionError | undefined> {
   const bindings: RDF.Bindings = arg.bindings ? arg.bindings : BF.bindings();
   const result = await evaluateAsync(
     arg.expression,
@@ -65,7 +63,7 @@ Promise<{ asyncError: ExpressionError } | undefined> {
     arg.exprEvalFactory,
     arg.toAlgebraParse,
   );
-  return isExpressionError(result) ? { asyncError: result } : undefined;
+  return isExpressionError(result) ? result : undefined;
 }
 
 const parser = new SparqlParser();
