@@ -104,6 +104,15 @@ describe('MaxAggregator', () => {
       await expect(runAggregator(aggregator, input)).resolves.toEqual(date('2010-06-21-08:00'));
     });
 
+    it('a list of date bindings with an invalid lexical form, ordered by their string', async() => {
+      const input = [
+        BF.bindings([[ DF.variable('x'), date('abc') ]]),
+        BF.bindings([[ DF.variable('x'), date('2020-01-01') ]]),
+      ];
+
+      await expect(runAggregator(aggregator, input)).resolves.toEqual(date('abc'));
+    });
+
     it('should work with different types', async() => {
       const input = [
         BF.bindings([[ DF.variable('x'), termDouble('11.0') ]]),

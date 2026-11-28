@@ -98,6 +98,14 @@ export class Builder {
     return this;
   }
 
+  /**
+   * Declare the implementation of the given argument types for other argument types,
+   * keeping how it handles literals with an invalid lexical form.
+   * @param types The argument types to copy between.
+   * @param types.from The argument types of the implementation.
+   * @param types.to The argument types to declare it for.
+   * @return This builder.
+   */
   public copy({ from, to }: { from: ArgumentType[]; to: ArgumentType[] }): Builder {
     const impl = this.overloadTree.getImplementationExact(from);
     if (!impl) {
@@ -106,7 +114,8 @@ export class Builder {
         { from, to },
       );
     }
-    return this.set(to, impl);
+    this.overloadTree.addOverload(to, impl);
+    return this;
   }
 
   public onUnary<T extends Term>(type: ArgumentType, op: (expressionEvaluator: IInternalEvaluator) =>

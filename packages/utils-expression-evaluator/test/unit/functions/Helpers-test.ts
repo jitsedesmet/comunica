@@ -46,6 +46,27 @@ describe('The function helper file', () => {
         builder.copy({ from: [ 'term' ], to: [ TypeURL.XSD_STRING ]})).toThrow('types not found');
     });
 
+    it('copies an implementation without adding invalid lexical form handling', () => {
+      const func = fn(() => () => bool(true));
+      const args = [ new NonLexicalLiteral(undefined, TypeURL.XSD_DATE, superTypeProvider, 'abc') ];
+      const overloads = builder
+        .set([ TypeURL.XSD_DATE_TIME ], func, false)
+        .copy({ from: [ TypeURL.XSD_DATE_TIME ], to: [ TypeURL.XSD_DATE ]})
+        .collect();
+      expect(overloads.search(args, superTypeProvider, functionArgumentsCache)!(expressionEvaluator)(args))
+        .toEqual(bool(true));
+    });
+
+    it('copies an implementation with its invalid lexical form handling', () => {
+      const args = [ new NonLexicalLiteral(undefined, TypeURL.XSD_DATE, superTypeProvider, 'abc') ];
+      const overloads = builder
+        .set([ TypeURL.XSD_DATE_TIME ], () => () => bool(true))
+        .copy({ from: [ TypeURL.XSD_DATE_TIME ], to: [ TypeURL.XSD_DATE ]})
+        .collect();
+      expect(overloads.search(args, superTypeProvider, functionArgumentsCache)!(expressionEvaluator)(args))
+        .toBeInstanceOf(InvalidLexicalForm);
+    });
+
     it('defines a function onUnaryTyped', () => {
       const func = fn();
       const args = [ bool(true) ];

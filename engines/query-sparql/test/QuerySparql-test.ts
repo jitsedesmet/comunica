@@ -2722,6 +2722,19 @@ WHERE { }
       });
     });
 
+    describe('aggregates over literals with an invalid lexical form', () => {
+      it('orders dates with an invalid lexical form by their string for MAX', async() => {
+        const date = DF.namedNode('http://www.w3.org/2001/XMLSchema#date');
+        const bindings = await arrayifyStream(await engine.queryBindings(`
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT (MAX(?o) AS ?m) WHERE { VALUES ?o { "abc"^^xsd:date "2020-01-01"^^xsd:date } }
+        `, { sources: [ 'http://example.org/' ]}));
+
+        expect(bindings).toHaveLength(1);
+        expect(bindings[0].get(DF.variable('m'))).toEqualRdfTerm(DF.literal('abc', date));
+      });
+    });
+
     describe('MINUS combined with a bind join', () => {
       const store = new Store([
         DF.quad(DF.namedNode('ex:s1'), DF.namedNode('ex:p0'), DF.namedNode('ex:o0')),
