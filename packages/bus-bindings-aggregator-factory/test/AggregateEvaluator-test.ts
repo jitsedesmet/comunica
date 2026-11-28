@@ -58,7 +58,7 @@ describe('aggregate evaluator', () => {
     });
 
     it('skips unbound variables', async() => {
-      jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new UnboundVariableError('?x', BF.bindings()));
+      jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new UnboundVariableError('?x'));
       const aggregator = new EmptyEvaluator(evaluator, false);
       const putTerm = jest.spyOn(aggregator, 'putTerm');
       await aggregator.putBindings(BF.bindings());

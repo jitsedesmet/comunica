@@ -2,7 +2,7 @@ import type { IBindingsAggregator } from '@comunica/bus-bindings-aggregator-fact
 import { AggregateEvaluator } from '@comunica/bus-bindings-aggregator-factory';
 import type { ITermComparator } from '@comunica/bus-term-comparator-factory';
 import type { ExpressionError, IExpressionEvaluator } from '@comunica/types';
-import { isExpressionError } from '@comunica/utils-expression-evaluator';
+import { isExpressionError } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
 
 export class MinAggregator extends AggregateEvaluator implements IBindingsAggregator {

@@ -40,7 +40,6 @@
     "@comunica/bus-bindings-aggregator-factory": "^5.5.1",
     "@comunica/core": "^5.5.1",
     "@comunica/types": "^5.5.1",
-    "@comunica/utils-expression-evaluator": "^5.5.1",
     "@rdfjs/types": "*"
   },
   "devDependencies": {

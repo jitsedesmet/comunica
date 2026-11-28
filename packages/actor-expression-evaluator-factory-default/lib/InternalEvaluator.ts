@@ -73,7 +73,7 @@ export class InternalEvaluator {
   private variable(expr: VariableExpression, mapping: RDF.Bindings): Eval.Term | ExpressionError {
     const term = mapping.get(expr.name.slice(1));
     if (!term) {
-      return new Eval.UnboundVariableError(expr.name, mapping);
+      return new Eval.UnboundVariableError(expr.name);
     }
     return this.transformer.transformRDFTermUnsafe(term);
   }

@@ -3,84 +3,28 @@ import {
   CastError,
   CoalesceError,
   ExpressionError,
-  isExpressionError,
   ExtensionFunctionError,
   IncompatibleLanguageOperation,
   InError,
   InvalidArgumentTypes,
   InvalidLexicalForm,
   InvalidTimezoneCall,
-  mapUnlessExpressionError,
   NamedNode,
   ParseError,
   RDFEqualTypeError,
   StringLiteral,
   TypeURL,
   UnboundVariableError,
-  valuesOrExpressionError,
 } from '../../../lib';
 import { EBVCoercionError } from '../../../lib/util/Errors';
 
 const DF = new DataFactory();
 
 describe('Errors', () => {
-  describe('isExpressionError', () => {
-    it('on ExpressionError subclass', () => {
-      expect(isExpressionError(new InvalidLexicalForm(DF.literal('foo')))).toBe(true);
-    });
-
-    it('on ExpressionError', () => {
-      expect(isExpressionError(new ExpressionError('apple'))).toBe(true);
-    });
-
-    it('on plain Error', () => {
-      expect(isExpressionError(new Error('foo'))).toBe(false);
-    });
-
-    it('on a term', () => {
-      expect(isExpressionError(new NamedNode('ex:a'))).toBe(false);
-    });
-  });
-
-  describe('mapUnlessExpressionError', () => {
-    it('should map values', () => {
-      expect(mapUnlessExpressionError(1, value => value + 1)).toBe(2);
-    });
-
-    it('should propagate expression errors', () => {
-      const error = new ExpressionError('apple');
-      expect(mapUnlessExpressionError(error, () => 2)).toBe(error);
-    });
-  });
-
-  describe('valuesOrExpressionError', () => {
-    it('should return the values without expression errors', () => {
-      const values = [ new NamedNode('ex:a'), new NamedNode('ex:b') ];
-      expect(valuesOrExpressionError(values)).toBe(values);
-    });
-
-    it('should return the first expression error', () => {
-      const error = new ExpressionError('apple');
-      expect(valuesOrExpressionError([ new NamedNode('ex:a'), error, new ExpressionError('pear') ])).toBe(error);
-    });
-  });
-
-  describe('ExpressionError', () => {
-    it('should not be an Error', () => {
-      expect(new ExpressionError('apple')).not.toBeInstanceOf(Error);
-    });
-
-    it('should have its description as message', () => {
-      expect(new ExpressionError('apple').message).toBe('apple');
-    });
-
-    it('should have an empty message by default', () => {
-      expect(new ExpressionError().message).toBe('');
-    });
-
+  describe('ExpressionError subclasses', () => {
     it.each([
       [ new InvalidLexicalForm(DF.literal('a')), 'Invalid lexical form' ],
-      [ new UnboundVariableError('?a', <any> {}), 'Unbound variable \'"?a"\'' ],
+      [ new UnboundVariableError('?a'), 'Unbound variable \'"?a"\'' ],
       [ new EBVCoercionError(new NamedNode('ex:a')), 'Cannot coerce term to EBV' ],
       [ new RDFEqualTypeError([]), 'Equality test for literals with unsupported datatypes' ],
       [ new CoalesceError([]), 'All COALESCE arguments errored' ],

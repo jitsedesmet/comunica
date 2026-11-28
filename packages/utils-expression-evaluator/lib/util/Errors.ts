@@ -1,47 +1,10 @@
 import type { Expression } from '@comunica/types';
-import { ExpressionError } from '@comunica/types';
+import { ExpressionError, isExpressionError, mapUnlessExpressionError, valuesOrExpressionError } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
 import type * as E from '../expressions';
 import type * as C from './Consts';
 
-export { ExpressionError };
-
-/**
- * Checks whether a given value is an {@link ExpressionError}.
- * @param value A value returned by an evaluation.
- * @return If the value is an expression error.
- */
-export function isExpressionError(value: unknown): value is ExpressionError {
-  return value instanceof ExpressionError;
-}
-
-/**
- * Apply a function to a value, unless the value is an {@link ExpressionError}, which is propagated instead.
- * @param value A value that may be an expression error.
- * @param map The function to apply to the value.
- * @return The result of the function, or the expression error.
- */
-export function mapUnlessExpressionError<T, R>(
-  value: T,
-  map: (value: Exclude<T, ExpressionError>) => R,
-): R | ExpressionError {
-  return isExpressionError(value) ? value : map(<Exclude<T, ExpressionError>> value);
-}
-
-/**
- * Get the given values if none of them is an {@link ExpressionError},
- * as functions propagate the errors of their arguments.
- * @param values The values, such as the evaluated arguments of a function.
- * @return The values, or the first of them that is an expression error.
- */
-export function valuesOrExpressionError<T>(values: (T | ExpressionError)[]): T[] | ExpressionError {
-  for (const value of values) {
-    if (isExpressionError(value)) {
-      return value;
-    }
-  }
-  return <T[]> values;
-}
+export { ExpressionError, isExpressionError, mapUnlessExpressionError, valuesOrExpressionError };
 
 /**
  * A literal has an invalid lexical form for the datatype it is accompanied by.
@@ -61,7 +24,7 @@ export class InvalidLexicalForm extends ExpressionError {
  * A variable in the expression was not bound.
  */
 export class UnboundVariableError extends ExpressionError {
-  public constructor(public variable: string, public bindings: RDF.Bindings) {
+  public constructor(public variable: string) {
     super();
   }
 
