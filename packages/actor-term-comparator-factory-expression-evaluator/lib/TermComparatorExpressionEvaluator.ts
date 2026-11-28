@@ -3,7 +3,7 @@ import { TermFunctionLesserThan } from '@comunica/actor-function-factory-term-le
 import type { ITermFunction } from '@comunica/bus-function-factory';
 import type { ITermComparator } from '@comunica/bus-term-comparator-factory';
 import type * as Eval from '@comunica/utils-expression-evaluator';
-import { throwIfExpressionError } from '@comunica/utils-expression-evaluator';
+import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 
 /**
@@ -94,11 +94,10 @@ export class TermComparatorExpressionEvaluator implements ITermComparator {
    * Evaluate the SPARQL `<` operator, which only errors if the evaluator does not enable comparing all terms.
    * @param termA the first term
    * @param termB the second term
-   * @return If the first term is lesser than the second term.
+   * @return If the first term is lesser than the second term, which terms that cannot be compared are not.
    */
   private isLesserThan(termA: Eval.Term, termB: Eval.Term): boolean {
-    return (<Eval.BooleanLiteral> throwIfExpressionError(
-      this.lessThanFunction.applyOnTerms([ termA, termB ], this.internalEvaluator),
-    )).typedValue;
+    const lesserThan = this.lessThanFunction.applyOnTerms([ termA, termB ], this.internalEvaluator);
+    return !isExpressionError(lesserThan) && (<Eval.BooleanLiteral> lesserThan).typedValue;
   }
 }

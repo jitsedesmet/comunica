@@ -15,9 +15,8 @@ export class SumAggregator extends AggregateEvaluator {
     distinct: boolean,
     private readonly dataFactory: ComunicaDataFactory,
     private readonly additionFunction: ITermFunction,
-    throwError?: boolean,
   ) {
-    super(evaluator, distinct, throwError);
+    super(evaluator, distinct);
   }
 
   public override emptyValueTerm(): RDF.Term {
@@ -42,7 +41,7 @@ export class SumAggregator extends AggregateEvaluator {
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return this.state.toRDF(this.dataFactory);
   }

@@ -56,9 +56,7 @@ abstract class Table<RowType extends Row> {
       toAlgebraParse: this.def.toAlgebraParse,
     });
     expect(result).toBeDefined();
-    expect(() => {
-      throw result?.asyncError;
-    }).toThrow(error);
+    expect((<{ message: string }> result!.asyncError).message).toContain(error);
   }
 
   protected abstract format(operation: string, row: RowType): string;

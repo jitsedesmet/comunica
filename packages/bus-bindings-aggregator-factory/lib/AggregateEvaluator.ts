@@ -24,7 +24,6 @@ export abstract class AggregateEvaluator {
   protected constructor(
     protected readonly evaluator: IExpressionEvaluator,
     protected readonly distinct: boolean,
-    private readonly throwError = false,
   ) {
     this.errorOccurred = false;
     this.superTypeProvider = evaluator.context.getSafe(KeysExpressionEvaluator.superTypeProvider);
@@ -41,22 +40,14 @@ export abstract class AggregateEvaluator {
   protected abstract putTerm(term: RDF.Term): void | Eval.ExpressionError;
   protected abstract termResult(): RDF.Term | undefined;
 
+  /**
+   * The result of aggregating no terms.
+   * The spec makes set functions error on an empty set, unless explicitly mentioned otherwise like COUNT,
+   * and aggregate errors leave the result unbound, so this is undefined by default.
+   * @return The result of aggregating no terms, or undefined to leave the result unbound.
+   */
   public emptyValueTerm(): RDF.Term | undefined {
     return undefined;
-  }
-
-  /**
-   * The spec says to throw an error when a set function is called on an empty
-   * set (unless explicitly mentioned otherwise like COUNT).
-   * However, aggregate error handling says to not bind the result in case of an
-   * error. So to simplify logic in the caller, we return undefined by default.
-   */
-  public emptyValue(): RDF.Term | undefined {
-    const val = this.emptyValueTerm();
-    if (val === undefined && this.throwError) {
-      throw new Eval.EmptyAggregateError();
-    }
-    return val;
   }
 
   /**
@@ -68,20 +59,15 @@ export abstract class AggregateEvaluator {
     if (this.errorOccurred) {
       return;
     }
-    try {
-      const term = await this.evaluator.evaluate(bindings);
-      // Per SPARQL spec, aggregate functions ignore unbound variables.
-      // An UnboundVariableError simply means this binding has no value for the aggregate variable,
-      // so we skip it rather than treating it as an error (which would cause the entire aggregate to fail).
-      if (term instanceof Eval.UnboundVariableError || this.errorOccurred) {
-        return;
-      }
-      const error = Eval.isExpressionError(term) ? term : this.putDistinctTerm(term);
-      if (Eval.isExpressionError(error)) {
-        this.safeThrow(error);
-      }
-    } catch (error: unknown) {
-      this.safeThrow(error);
+    const term = await this.evaluator.evaluate(bindings);
+    // Per SPARQL spec, aggregate functions ignore unbound variables.
+    // An UnboundVariableError simply means this binding has no value for the aggregate variable,
+    // so we skip it rather than treating it as an error (which would cause the entire aggregate to fail).
+    if (this.errorOccurred || term instanceof Eval.UnboundVariableError) {
+      return;
+    }
+    if (Eval.isExpressionError(term) || Eval.isExpressionError(this.putDistinctTerm(term))) {
+      this.errorOccurred = true;
     }
   }
 
@@ -106,14 +92,6 @@ export abstract class AggregateEvaluator {
       return undefined;
     }
     return this.termResult();
-  }
-
-  private safeThrow(err: unknown): void {
-    if (this.throwError) {
-      throw err;
-    } else {
-      this.errorOccurred = true;
-    }
   }
 
   /**

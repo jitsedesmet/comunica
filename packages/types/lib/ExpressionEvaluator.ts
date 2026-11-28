@@ -162,8 +162,8 @@ export interface IBindingsAggregator {
 
 export interface IInternalEvaluator {
   /**
-   * Evaluate the given expression, returning instead of throwing an {@link ExpressionError}.
-   * Errors that are no expression errors are rejected.
+   * Evaluate the given expression, returning an {@link ExpressionError} if the expression errors.
+   * Other errors, such as programming errors, are rejected.
    * @param expr The expression to evaluate.
    * @param mapping The bindings to evaluate against.
    * @return The evaluated term, or the error of the expression.

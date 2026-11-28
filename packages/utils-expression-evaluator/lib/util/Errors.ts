@@ -8,35 +8,11 @@ export { ExpressionError };
 
 /**
  * Checks whether a given value is an {@link ExpressionError}.
- * @param value A thrown error, or a value returned by an evaluation.
+ * @param value A value returned by an evaluation.
  * @return If the value is an expression error.
  */
 export function isExpressionError(value: unknown): value is ExpressionError {
   return value instanceof ExpressionError;
-}
-
-/**
- * Return a caught error if it is an {@link ExpressionError}, so it can be handled as a value, and rethrow it otherwise.
- * @param error A caught error.
- * @return The error, if it is an expression error.
- */
-export function rethrowUnlessExpressionError(error: unknown): ExpressionError {
-  if (isExpressionError(error)) {
-    return error;
-  }
-  throw error;
-}
-
-/**
- * Throw a value if it is an {@link ExpressionError}, for callers that cannot handle such errors as values.
- * @param value A value that may be an expression error.
- * @return The value, if it is no expression error.
- */
-export function throwIfExpressionError<T>(value: T | ExpressionError): T {
-  if (isExpressionError(value)) {
-    throw value;
-  }
-  return value;
 }
 
 /**
@@ -45,8 +21,11 @@ export function throwIfExpressionError<T>(value: T | ExpressionError): T {
  * @param map The function to apply to the value.
  * @return The result of the function, or the expression error.
  */
-export function mapUnlessExpressionError<T, R>(value: T | ExpressionError, map: (value: T) => R): R | ExpressionError {
-  return isExpressionError(value) ? value : map(value);
+export function mapUnlessExpressionError<T, R>(
+  value: T,
+  map: (value: Exclude<T, ExpressionError>) => R,
+): R | ExpressionError {
+  return isExpressionError(value) ? value : map(<Exclude<T, ExpressionError>> value);
 }
 
 /**
@@ -66,12 +45,15 @@ export function valuesOrExpressionError<T>(values: (T | ExpressionError)[]): T[]
 
 /**
  * A literal has an invalid lexical form for the datatype it is accompanied by.
- * This error is only thrown when the term is as function argument that requires
- * a valid lexical form.
+ * This error only occurs when the term is a function argument that requires a valid lexical form.
  */
 export class InvalidLexicalForm extends ExpressionError {
   public constructor(public arg: RDF.Term) {
-    super(() => `Invalid lexical form '${pp(arg)}'`);
+    super();
+  }
+
+  public override get message(): string {
+    return `Invalid lexical form '${pp(this.arg)}'`;
   }
 }
 
@@ -80,7 +62,11 @@ export class InvalidLexicalForm extends ExpressionError {
  */
 export class UnboundVariableError extends ExpressionError {
   public constructor(public variable: string, public bindings: RDF.Bindings) {
-    super(() => `Unbound variable '${pp(variable)}'`);
+    super();
+  }
+
+  public override get message(): string {
+    return `Unbound variable '${pp(this.variable)}'`;
   }
 }
 
@@ -92,7 +78,11 @@ export class UnboundVariableError extends ExpressionError {
  */
 export class EBVCoercionError extends ExpressionError {
   public constructor(public arg: E.Term) {
-    super(() => `Cannot coerce term to EBV '${pp(arg)}'`);
+    super();
+  }
+
+  public override get message(): string {
+    return `Cannot coerce term to EBV '${pp(this.arg)}'`;
   }
 }
 
@@ -108,21 +98,25 @@ export class RDFEqualTypeError extends ExpressionError {
 }
 
 /**
- * All the expressions in a COALESCE call threw errors.
+ * All the expressions in a COALESCE call errored.
  */
 export class CoalesceError extends ExpressionError {
-  public constructor(public errors: Error[]) {
-    super('All COALESCE arguments threw errors');
+  public constructor(public errors: ExpressionError[]) {
+    super('All COALESCE arguments errored');
   }
 }
 
 /**
- * No arguments to an IN call where equal, and at least one threw an error.
+ * No arguments to an IN call were equal, and at least one errored.
  */
 export class InError extends ExpressionError {
-  public constructor(public errors: (Error | false)[]) {
-    super(() => `Some argument to IN errorred and none where equal. ${
-      errors.map(err => `(${err.toString()}) `).join('and ')}`);
+  public constructor(public errors: (ExpressionError | false)[]) {
+    super();
+  }
+
+  public override get message(): string {
+    return `Some argument to IN errorred and none where equal. ${
+      this.errors.map(error => `(${error ? error.message : 'false'}) `).join('and ')}`;
   }
 }
 
@@ -130,8 +124,12 @@ export class InError extends ExpressionError {
  * Literals were passed to an operator that doesn't support their datatypes.
  */
 export class InvalidArgumentTypes extends ExpressionError {
-  public constructor(public args: Expression[], public op: C.GeneralOperator, etc = '') {
-    super(() => `Argument types not valid for operator: '${pp(op)}' with '${pp(args)}${etc}`);
+  public constructor(public args: Expression[], public op: C.GeneralOperator, private readonly etc = '') {
+    super();
+  }
+
+  public override get message(): string {
+    return `Argument types not valid for operator: '${pp(this.op)}' with '${pp(this.args)}${this.etc}`;
   }
 }
 
@@ -139,14 +137,22 @@ export class InvalidArgumentTypes extends ExpressionError {
  * An invalid typecast happened.
  */
 export class CastError<T> extends ExpressionError {
-  public constructor(public arg: T, cast: C.TypeURL) {
-    super(() => `Invalid cast: '${pp(arg)}' to '${pp(cast)}'`);
+  public constructor(public arg: T, public cast: C.TypeURL) {
+    super();
+  }
+
+  public override get message(): string {
+    return `Invalid cast: '${pp(this.arg)}' to '${pp(this.cast)}'`;
   }
 }
 
 export class InvalidTimezoneCall extends ExpressionError {
   public constructor(public dateString: string) {
-    super(`TIMEZONE call on ${dateString} which has no timezone`);
+    super();
+  }
+
+  public override get message(): string {
+    return `TIMEZONE call on ${this.dateString} which has no timezone`;
   }
 }
 
@@ -155,19 +161,21 @@ export class IncompatibleLanguageOperation extends ExpressionError {
     public arg1: E.Literal<string>,
     public arg2: E.Literal<string>,
   ) {
-    super(() => `Operation on incompatible language literals '${pp(arg1)}' and '${pp(arg2)}'`);
+    super();
   }
-}
 
-export class EmptyAggregateError extends ExpressionError {
-  public constructor() {
-    super('Empty aggregate expression');
+  public override get message(): string {
+    return `Operation on incompatible language literals '${pp(this.arg1)}' and '${pp(this.arg2)}'`;
   }
 }
 
 export class ParseError extends ExpressionError {
-  public constructor(str: string, type: string) {
-    super(`Failed to parse "${str}" as ${type}.`);
+  public constructor(public value: string, public type: string) {
+    super();
+  }
+
+  public override get message(): string {
+    return `Failed to parse "${this.value}" as ${this.type}.`;
   }
 }
 

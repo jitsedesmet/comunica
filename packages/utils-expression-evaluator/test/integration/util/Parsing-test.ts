@@ -1,3 +1,4 @@
+import type { ParseError } from '../../../lib/util/Errors';
 import { parseDate, parseDateTime } from '../../../lib/util/Parsing';
 
 describe('util/parsing', () => {
@@ -57,7 +58,7 @@ describe('util/parsing', () => {
     });
 
     it('should return an error for dateTimes with an invalid date', () => {
-      expect((<Error> parseDateTime('2010-13-21T11:28:01Z')).message)
+      expect((<ParseError> parseDateTime('2010-13-21T11:28:01Z')).message)
         .toBe('Failed to parse "2010-13-21T11:28:01Z" as dateTime.');
     });
   });

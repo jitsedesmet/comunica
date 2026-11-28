@@ -15,8 +15,8 @@ const DF = <ComunicaDataFactory> new DataFactory();
 const BF = new BindingsFactory(DF);
 
 class EmptyEvaluator extends AggregateEvaluator {
-  public constructor(evaluator: IExpressionEvaluator, distinct: boolean, throwError = false) {
-    super(evaluator, distinct, throwError);
+  public constructor(evaluator: IExpressionEvaluator, distinct: boolean) {
+    super(evaluator, distinct);
   }
 
   public putTerm(_: RDF.Term): void {
@@ -38,7 +38,7 @@ describe('aggregate evaluator', () => {
     temp.evaluate = async() => {
       if (first) {
         first = false;
-        throw new Error('We only want the first to succeed');
+        return new ExpressionError('We only want the first to succeed');
       }
       return termInt('1');
     };
@@ -59,7 +59,7 @@ describe('aggregate evaluator', () => {
 
     it('skips unbound variables', async() => {
       jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new UnboundVariableError('?x', BF.bindings()));
-      const aggregator = new EmptyEvaluator(evaluator, false, true);
+      const aggregator = new EmptyEvaluator(evaluator, false);
       const putTerm = jest.spyOn(aggregator, 'putTerm');
       await aggregator.putBindings(BF.bindings());
       expect(putTerm).not.toHaveBeenCalled();
@@ -72,9 +72,9 @@ describe('aggregate evaluator', () => {
       await expect(aggregator.result()).resolves.toBeUndefined();
     });
 
-    it('throws other errors if it should throw errors', async() => {
-      jest.spyOn(evaluator, 'evaluate').mockResolvedValue(new ExpressionError('apple'));
-      await expect(new EmptyEvaluator(evaluator, false, true).putBindings(BF.bindings())).rejects.toThrow('apple');
+    it('rejects on errors that the evaluator rejects with', async() => {
+      jest.spyOn(evaluator, 'evaluate').mockRejectedValue(new Error('apple'));
+      await expect(new EmptyEvaluator(evaluator, false).putBindings(BF.bindings())).rejects.toThrow('apple');
     });
   });
 });

@@ -1,37 +1,20 @@
 /**
- * An error in the evaluation of a SPARQL expression, such as invalid argument types,
- * an unbound variable, or an invalid lexical form.
+ * An error in the evaluation of a SPARQL expression, such as invalid argument types or an unbound variable.
  *
- * SPARQL handles these errors as part of the evaluation: FILTER drops the solution, and BIND leaves the variable
- * unbound, while other errors (programming errors) are propagated.
- * Expression evaluators therefore return these errors as values instead of throwing them.
- * Function implementations may still throw them, which evaluators turn into returned values.
+ * SPARQL handles these errors as part of the evaluation: FILTER drops the solution, and BIND leaves its variable
+ * unbound. Evaluators therefore return them as plain values, which are never thrown, so unlike an `Error`,
+ * they capture no stack trace, and subclasses only describe themselves when their message is read.
  */
-export class ExpressionError extends Error {
-  #message: string | (() => string);
+export class ExpressionError {
+  /**
+   * @param description The description of an error that has no subclass to describe it.
+   */
+  public constructor(private readonly description = '') {}
 
   /**
-   * Expression errors are expected during evaluation, so they skip the costly stack trace capture.
-   * @param message The error message, or a function producing it, so it is only built when read.
-   * @param options The error options, such as its cause.
+   * The description of this error, which subclasses build from their fields when it is read.
    */
-  public constructor(message: string | (() => string) = '', options?: ErrorOptions) {
-    const stackTraceLimit = Error.stackTraceLimit;
-    // Reflect.set does not throw if Error is frozen, in which case the stack trace is still captured.
-    Reflect.set(Error, 'stackTraceLimit', 0);
-    super(undefined, options);
-    Reflect.set(Error, 'stackTraceLimit', stackTraceLimit);
-    this.#message = message;
-  }
-
-  public override get message(): string {
-    if (typeof this.#message === 'function') {
-      this.#message = this.#message();
-    }
-    return this.#message;
-  }
-
-  public override set message(message: string) {
-    this.#message = message;
+  public get message(): string {
+    return this.description;
   }
 }

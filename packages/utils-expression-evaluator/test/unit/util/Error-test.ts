@@ -1,16 +1,25 @@
 import { DataFactory } from 'rdf-data-factory';
 import {
+  CastError,
+  CoalesceError,
   ExpressionError,
   isExpressionError,
   ExtensionFunctionError,
+  IncompatibleLanguageOperation,
+  InError,
   InvalidArgumentTypes,
   InvalidLexicalForm,
+  InvalidTimezoneCall,
   mapUnlessExpressionError,
   NamedNode,
-  rethrowUnlessExpressionError,
-  throwIfExpressionError,
+  ParseError,
+  RDFEqualTypeError,
+  StringLiteral,
+  TypeURL,
+  UnboundVariableError,
   valuesOrExpressionError,
 } from '../../../lib';
+import { EBVCoercionError } from '../../../lib/util/Errors';
 
 const DF = new DataFactory();
 
@@ -30,28 +39,6 @@ describe('Errors', () => {
 
     it('on a term', () => {
       expect(isExpressionError(new NamedNode('ex:a'))).toBe(false);
-    });
-  });
-
-  describe('rethrowUnlessExpressionError', () => {
-    it('should return expression errors', () => {
-      const error = new ExpressionError('apple');
-      expect(rethrowUnlessExpressionError(error)).toBe(error);
-    });
-
-    it('should rethrow other errors', () => {
-      expect(() => rethrowUnlessExpressionError(new Error('pear'))).toThrow('pear');
-    });
-  });
-
-  describe('throwIfExpressionError', () => {
-    it('should throw expression errors', () => {
-      expect(() => throwIfExpressionError(new ExpressionError('apple'))).toThrow('apple');
-    });
-
-    it('should return other values', () => {
-      const term = new NamedNode('ex:a');
-      expect(throwIfExpressionError(term)).toBe(term);
     });
   });
 
@@ -79,6 +66,34 @@ describe('Errors', () => {
   });
 
   describe('ExpressionError', () => {
+    it('should not be an Error', () => {
+      expect(new ExpressionError('apple')).not.toBeInstanceOf(Error);
+    });
+
+    it('should have its description as message', () => {
+      expect(new ExpressionError('apple').message).toBe('apple');
+    });
+
+    it('should have an empty message by default', () => {
+      expect(new ExpressionError().message).toBe('');
+    });
+
+    it.each([
+      [ new InvalidLexicalForm(DF.literal('a')), 'Invalid lexical form' ],
+      [ new UnboundVariableError('?a', <any> {}), 'Unbound variable \'"?a"\'' ],
+      [ new EBVCoercionError(new NamedNode('ex:a')), 'Cannot coerce term to EBV' ],
+      [ new RDFEqualTypeError([]), 'Equality test for literals with unsupported datatypes' ],
+      [ new CoalesceError([]), 'All COALESCE arguments errored' ],
+      [ new InError([ new ExpressionError('apple'), false ]), '(apple) and (false)' ],
+      [ new InvalidArgumentTypes([], '+', ' because'), 'Argument types not valid for operator: \'"+"\' with \'[] be' ],
+      [ new CastError('a', TypeURL.XSD_INTEGER), 'Invalid cast: \'"a"\' to' ],
+      [ new InvalidTimezoneCall('2000-01-01'), 'TIMEZONE call on 2000-01-01 which has no timezone' ],
+      [ new IncompatibleLanguageOperation(new StringLiteral('a'), new StringLiteral('b')), 'incompatible language' ],
+      [ new ParseError('a', 'date'), 'Failed to parse "a" as date.' ],
+    ])('should describe %o when its message is read', (error, message) => {
+      expect(error.message).toContain(message);
+    });
+
     it('should describe arguments that cannot be serialized to JSON', () => {
       expect(new InvalidArgumentTypes(<any> [ 1n ], '+').message)
         .toBe(`Argument types not valid for operator: '"+"' with '1`);

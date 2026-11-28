@@ -19,9 +19,8 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
     private readonly dataFactory: ComunicaDataFactory,
     private readonly additionFunction: ITermFunction,
     private readonly divisionFunction: ITermFunction,
-    throwError?: boolean,
   ) {
-    super(evaluator, distinct, throwError);
+    super(evaluator, distinct);
   }
 
   public override emptyValueTerm(): RDF.Term {
@@ -47,12 +46,10 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     const count = new Eval.IntegerLiteral(this.state.count);
-    const result = Eval.throwIfExpressionError(
-      this.divisionFunction.applyOnTerms([ this.state.sum, count ], this.evaluator),
-    );
-    return result.toRDF(this.dataFactory);
+    const average = this.divisionFunction.applyOnTerms([ this.state.sum, count ], this.evaluator);
+    return Eval.isExpressionError(average) ? undefined : average.toRDF(this.dataFactory);
   }
 }

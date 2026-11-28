@@ -2,7 +2,7 @@ import { AlgebraFactory } from '@comunica/utils-algebra';
 import type { Algebra } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
 import { DataFactory } from 'rdf-data-factory';
-import { generalErrorEvaluation } from '../../lib/expressionEvaluator/generalEvaluation';
+import { generalErrorEvaluation, generalEvaluate } from '../../lib/expressionEvaluator/generalEvaluation';
 import { ArrayTable, BinaryTable, Notation, UnaryTable, VariableTable } from '../../lib/expressionEvaluator/TestTable';
 import { runTestTable } from '../../lib/expressionEvaluator/utils';
 
@@ -22,6 +22,10 @@ function constantAlgebraParser(_query: string): Algebra.Operation {
     ),
     [],
   );
+}
+
+function unboundVariableAlgebraParser(_query: string): Algebra.Operation {
+  return AF.createProject(AF.createFilter(AF.createBgp([]), AF.createTermExpression(DF.variable('unbound'))), []);
 }
 
 describe('TestTable', () => {
@@ -236,7 +240,24 @@ describe('TestTable', () => {
     });
   });
 
+  describe('generalEvaluate', () => {
+    it('rejects when the expression errors', async() => {
+      await expect(generalEvaluate({
+        expression: 'anything',
+        toAlgebraParse: unboundVariableAlgebraParser,
+      })).rejects.toThrow('Expected a term, but the expression errored: Unbound variable');
+    });
+  });
+
   describe('generalErrorEvaluation', () => {
+    it('returns the error when the expression errors', async() => {
+      const result = await generalErrorEvaluation({
+        expression: 'anything',
+        toAlgebraParse: unboundVariableAlgebraParser,
+      });
+      expect((<{ asyncError: Error }> result).asyncError.message).toContain('Unbound variable');
+    });
+
     it('returns undefined when the expression does not throw', async() => {
       const result = await generalErrorEvaluation({
         expression: 'anything',

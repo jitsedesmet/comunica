@@ -1,41 +1,27 @@
 import { ExpressionError } from '../lib/ExpressionError';
 
 describe('ExpressionError', () => {
-  it('should be an error', () => {
-    expect(new ExpressionError('apple')).toBeInstanceOf(Error);
+  it('should not be an Error', () => {
+    expect(new ExpressionError('apple')).not.toBeInstanceOf(Error);
   });
 
-  it('should not capture a stack trace', () => {
-    expect(new ExpressionError('apple').stack).toBe('Error: apple');
-  });
-
-  it('should restore the stack trace limit', () => {
-    const stackTraceLimit = Error.stackTraceLimit;
-    expect(new ExpressionError()).toBeInstanceOf(Error);
-    expect(Error.stackTraceLimit).toBe(stackTraceLimit);
+  it('should have its description as message', () => {
+    expect(new ExpressionError('apple').message).toBe('apple');
   });
 
   it('should have an empty message by default', () => {
     expect(new ExpressionError().message).toBe('');
   });
 
-  it('should only describe its message once, when read', () => {
+  it('should let subclasses describe themselves when their message is read', () => {
     const describeMessage = jest.fn(() => 'apple');
-    const error = new ExpressionError(describeMessage);
+    class DescribedError extends ExpressionError {
+      public override get message(): string {
+        return describeMessage();
+      }
+    }
+    const error = new DescribedError();
     expect(describeMessage).not.toHaveBeenCalled();
     expect(error.message).toBe('apple');
-    expect(error.message).toBe('apple');
-    expect(describeMessage).toHaveBeenCalledTimes(1);
-  });
-
-  it('should keep its cause', () => {
-    const cause = new Error('pear');
-    expect(new ExpressionError('apple', { cause }).cause).toBe(cause);
-  });
-
-  it('should allow overwriting its message', () => {
-    const error = new ExpressionError('apple');
-    error.message = 'pear';
-    expect(error.message).toBe('pear');
   });
 });

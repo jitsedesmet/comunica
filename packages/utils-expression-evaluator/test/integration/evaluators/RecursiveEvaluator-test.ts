@@ -37,15 +37,13 @@ describe('recursive evaluators', () => {
         .toBeInstanceOf(Err.UnboundVariableError);
     });
 
-    it('returns expression errors that functions throw', async() => {
+    it('returns expression errors that functions return', async() => {
       const error = new Err.ExpressionError('apple');
-      const operator = new E.Operator('apple', [], async() => {
-        throw error;
-      });
+      const operator = new E.Operator('apple', [], async() => error);
       await expect(evaluator.evaluatorExpressionEvaluation(operator, BF.bindings())).resolves.toBe(error);
     });
 
-    it('rejects other errors that functions throw', async() => {
+    it('rejects errors that functions throw', async() => {
       const operator = new E.Operator('pear', [], () => {
         throw new Error('pear');
       });

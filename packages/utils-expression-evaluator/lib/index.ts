@@ -23,12 +23,9 @@ export {
 export {
   ExpressionError,
   isExpressionError,
-  rethrowUnlessExpressionError,
-  throwIfExpressionError,
   mapUnlessExpressionError,
   valuesOrExpressionError,
   ParseError,
-  EmptyAggregateError,
   RDFEqualTypeError,
   IncompatibleLanguageOperation,
   InvalidTimezoneCall,

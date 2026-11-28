@@ -39,7 +39,6 @@ export class InternalEvaluator {
 
   /**
    * Evaluate the given expression.
-   * Expression errors thrown by functions or existence resolvers that do not return them yet are returned instead.
    * @param expr The expression to evaluate.
    * @param mapping The bindings to evaluate against.
    * @return The evaluated term, or the error of the expression.
@@ -47,21 +46,17 @@ export class InternalEvaluator {
   public async evaluatorExpressionEvaluation(expr: Expression, mapping: RDF.Bindings):
   Promise<TermExpression | ExpressionError> {
     // Only asynchronous evaluations are awaited, as every await delays the result.
-    try {
-      switch (expr.expressionType) {
-        case ExpressionType.Term:
-          return expr;
-        case ExpressionType.Variable:
-          return this.variable(expr, mapping);
-        case ExpressionType.Operator:
-          return await this.evalFunction(expr, mapping);
-        case ExpressionType.Existence:
-          return await this.evalExistence(expr, mapping);
-        case ExpressionType.Aggregate:
-          return this.evalAggregate();
-      }
-    } catch (error: unknown) {
-      return Eval.rethrowUnlessExpressionError(error);
+    switch (expr.expressionType) {
+      case ExpressionType.Term:
+        return expr;
+      case ExpressionType.Variable:
+        return this.variable(expr, mapping);
+      case ExpressionType.Operator:
+        return await this.evalFunction(expr, mapping);
+      case ExpressionType.Existence:
+        return await this.evalExistence(expr, mapping);
+      case ExpressionType.Aggregate:
+        return this.evalAggregate();
     }
   }
 

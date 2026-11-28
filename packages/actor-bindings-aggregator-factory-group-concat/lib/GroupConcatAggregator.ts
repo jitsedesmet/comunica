@@ -13,9 +13,8 @@ export class GroupConcatAggregator extends AggregateEvaluator implements IBindin
     distinct: boolean,
     private readonly dataFactory: ComunicaDataFactory,
     separator?: string,
-    throwError?: boolean,
   ) {
-    super(evaluator, distinct, throwError);
+    super(evaluator, distinct);
     this.separator = separator ?? ' ';
   }
 
@@ -33,7 +32,7 @@ export class GroupConcatAggregator extends AggregateEvaluator implements IBindin
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return Eval.typedLiteral(this.state, Eval.TypeURL.XSD_STRING);
   }

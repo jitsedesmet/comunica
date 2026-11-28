@@ -11,9 +11,8 @@ export class MaxAggregator extends AggregateEvaluator implements IBindingsAggreg
     evaluator: IExpressionEvaluator,
     distinct: boolean,
     private readonly orderByEvaluator: ITermComparator,
-    throwError?: boolean,
   ) {
-    super(evaluator, distinct, throwError);
+    super(evaluator, distinct);
   }
 
   public putTerm(term: RDF.Term): void | ExpressionError {
@@ -28,7 +27,7 @@ export class MaxAggregator extends AggregateEvaluator implements IBindingsAggreg
 
   public termResult(): RDF.Term | undefined {
     if (this.state === undefined) {
-      return this.emptyValue();
+      return this.emptyValueTerm();
     }
     return this.state;
   }

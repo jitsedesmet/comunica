@@ -5,7 +5,7 @@ import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-e
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext } from '@comunica/types';
-import { ExpressionError, SparqlOperator } from '@comunica/utils-expression-evaluator';
+import { ExpressionError, IntegerLiteral, SparqlOperator } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   BF,
@@ -180,6 +180,21 @@ describe('AverageAggregator', () => {
         DF,
         <any> { applyOnTerms: () => new ExpressionError('addition error') },
         <any> {},
+      );
+      const input = [
+        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
+        BF.bindings([[ DF.variable('x'), termInt('2') ]]),
+      ];
+      await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
+    });
+
+    it('has no result if the division errors', async() => {
+      const aggregator = new AverageAggregator(
+        await expressionEvaluatorFactory.run({ algExpr: makeAggregate('avg').expression, context }, undefined),
+        false,
+        DF,
+        <any> { applyOnTerms: () => new IntegerLiteral(3) },
+        <any> { applyOnTerms: () => new ExpressionError('division error') },
       );
       const input = [
         BF.bindings([[ DF.variable('x'), termInt('1') ]]),

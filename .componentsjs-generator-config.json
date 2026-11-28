@@ -26,7 +26,6 @@
   ],
   "ignoreComponents": [
     "Error",
-    "ExpressionError",
     "RegExp",
     "NodeJS.ReadableStream",
     "Headers",
