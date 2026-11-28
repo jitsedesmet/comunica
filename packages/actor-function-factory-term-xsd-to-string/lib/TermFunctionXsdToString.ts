@@ -35,9 +35,7 @@ export class TermFunctionXsdToString extends TermFunctionBase {
         .set<DoubleLiteral>([ TypeURL.XSD_DOUBLE ], () => ([ val ]) => TermFunctionXsdToString.castAsDouble(val))
         .set<FloatLiteral>([ TypeURL.XSD_FLOAT ], () => ([ val ]) => TermFunctionXsdToString.castAsDouble(val))
         .onBoolean1Typed(() => val => string(bool(val).str()))
-        // Only literals and IRIs have a string form, so other terms get the error for invalid argument types
-        .set([ 'literal' ], () => ([ literal ]) => string(literal.str()), false)
-        .set([ 'namedNode' ], () => ([ namedNode ]) => string(namedNode.str()), false)
+        .onStringForm1(() => term => string(term.str()))
         .collect(),
     });
   }

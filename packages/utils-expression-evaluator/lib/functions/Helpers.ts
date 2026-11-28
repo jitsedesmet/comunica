@@ -206,6 +206,18 @@ addInvalidHandling = true,
     );
   }
 
+  /**
+   * Declare the same operation on the terms that have a string form, which are literals and IRIs.
+   * Literals with an invalid lexical form are accepted, as their string form is their lexical form.
+   * @param op The operation on the term.
+   * @return This builder.
+   */
+  public onStringForm1(op: (expressionEvaluator: IInternalEvaluator) => (term: Term) => TermOrError): Builder {
+    const implementation = (expressionEvaluator: IInternalEvaluator) => ([ term ]: [Term]) =>
+      op(expressionEvaluator)(term);
+    return this.set([ 'literal' ], implementation, false).set([ 'namedNode' ], implementation, false);
+  }
+
   public onQuad1(op: (expressionEvaluator: IInternalEvaluator) => (term: Term & Quad) => TermOrError): Builder {
     return this.set([ 'quad' ], expressionEvaluator => ([ term ]: [Term & Quad]) => op(expressionEvaluator)(term));
   }
