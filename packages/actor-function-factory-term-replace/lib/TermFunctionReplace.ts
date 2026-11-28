@@ -75,26 +75,16 @@ export class TermFunctionReplace extends TermFunctionBase {
    * Creates an fn:replace implementation that reuses the compilation of the previous call
    * if it had the same pattern, replacement, and flags, as these are usually constant within an expression.
    * https://www.w3.org/TR/xpath-functions/#func-replace
+   * @return The fn:replace implementation.
    */
   public static createReplace():
   (arg: string, pattern: string, replacement: string, flags?: string) => string | ExpressionError {
-    let lastPattern: string | undefined;
-    let lastReplacement: string | undefined;
-    let lastFlags: string | undefined;
-    let compiled: ICompiledReplace | ExpressionError;
-    return (arg: string, pattern: string, replacement: string, flags = ''): string | ExpressionError => {
-      if (pattern !== lastPattern || replacement !== lastReplacement || flags !== lastFlags) {
-        compiled = TermFunctionReplace.compile(pattern, replacement, flags);
-        lastPattern = pattern;
-        lastReplacement = replacement;
-        lastFlags = flags;
-      }
-      if (isExpressionError(compiled)) {
-        return compiled;
-      }
-      const { regex, replacer } = compiled;
-      return typeof replacer === 'string' ? arg.replaceAll(regex, replacer) : arg.replaceAll(regex, replacer);
-    };
+    const compile = TermFunctionRegex.reuseLastCompilation(
+      (pattern: string, replacement: string, flags: string) => TermFunctionReplace.compile(pattern, replacement, flags),
+    );
+    return (arg: string, pattern: string, replacement: string, flags = ''): string | ExpressionError =>
+      mapUnlessExpressionError(compile(pattern, replacement, flags), ({ regex, replacer }) =>
+        typeof replacer === 'string' ? arg.replaceAll(regex, replacer) : arg.replaceAll(regex, replacer));
   }
 
   /**

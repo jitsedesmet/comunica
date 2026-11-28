@@ -18,27 +18,51 @@ import {
  */
 export class TermFunctionRegex extends TermFunctionBase {
   public constructor() {
+    const matches = TermFunctionRegex.createMatches();
     super({
       arity: [ 2, 3 ],
       operator: SparqlOperator.REGEX,
       overloads: declare(SparqlOperator.REGEX)
-        .onBinaryTyped([ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING ], TermFunctionRegex.regex2)
-        .onTernaryTyped([ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING, TypeURL.XSD_STRING ], TermFunctionRegex.regex3)
+        .onBinaryTyped([ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING ], () => matches)
+        .onTernaryTyped<string, string, string>(
+          [ TypeAlias.SPARQL_STRINGLY, TypeURL.XSD_STRING, TypeURL.XSD_STRING ],
+          () => matches,
+        )
         .collect(),
     });
   }
 
-  private static regex2(): (text: string, pattern: string) => BooleanLiteral | ExpressionError {
-    return (text: string, pattern: string) => TermFunctionRegex.matches(text, pattern);
+  /**
+   * Create an fn:matches implementation that reuses the compilation of the previous call
+   * if it had the same pattern and flags, as these are usually constant within an expression.
+   * https://www.w3.org/TR/xpath-functions/#func-matches
+   * @return The fn:matches implementation.
+   */
+  public static createMatches(): (text: string, pattern: string, flags?: string) => BooleanLiteral | ExpressionError {
+    const compile = TermFunctionRegex.reuseLastCompilation(
+      (pattern: string, flags: string) => TermFunctionRegex.compile(pattern, flags),
+    );
+    return (text: string, pattern: string, flags = ''): BooleanLiteral | ExpressionError =>
+      mapUnlessExpressionError(compile(pattern, flags), regex => bool(regex.test(text)));
   }
 
-  private static regex3(): (text: string, pattern: string, flags: string) => BooleanLiteral | ExpressionError {
-    return (text: string, pattern: string, flags: string) => TermFunctionRegex.matches(text, pattern, flags);
-  }
-
-  // https://www.w3.org/TR/xpath-functions/#func-matches
-  private static matches(text: string, pattern: string, flags = ''): BooleanLiteral | ExpressionError {
-    return mapUnlessExpressionError(TermFunctionRegex.compile(pattern, flags), regex => bool(regex.test(text)));
+  /**
+   * Wrap a compilation so that it reuses the result of the previous call if that had the same arguments.
+   * @param compile The compilation.
+   * @return The compilation that reuses the result of the previous call.
+   */
+  public static reuseLastCompilation<Args extends unknown[], Result>(compile: (...args: Args) => Result):
+  (...args: Args) => Result {
+    let lastArgs: Args | undefined;
+    let lastResult: Result;
+    return (...args: Args): Result => {
+      const previousArgs = lastArgs;
+      if (!previousArgs || args.some((arg, index) => arg !== previousArgs[index])) {
+        lastResult = compile(...args);
+        lastArgs = args;
+      }
+      return lastResult;
+    };
   }
 
   /**
@@ -82,7 +106,7 @@ export class TermFunctionRegex extends TermFunctionBase {
    * @param flags The XPath flags.
    * @return The converted flags, or the error of invalid or duplicate flags.
    */
-  public static cleanFlags(flags: string): string | ExpressionError {
+  private static cleanFlags(flags: string): string | ExpressionError {
     // Check flag validity
     if (!/^[imsxq]*$/u.test(flags)) {
       return new ExpressionError('Invalid flags');
@@ -102,7 +126,7 @@ export class TermFunctionRegex extends TermFunctionBase {
     return `${flags}u`;
   }
 
-  public static flagX(pattern: string): string {
+  private static flagX(pattern: string): string {
     if (!pattern) {
       return pattern;
     }
@@ -128,7 +152,7 @@ export class TermFunctionRegex extends TermFunctionBase {
     return pattern;
   }
 
-  public static flagQ(pattern: string): string {
+  private static flagQ(pattern: string): string {
     // Escape all metacharacters in the pattern
     return pattern
       .replaceAll(/([?+*.{}()[\]\\|])/gu, '\\$1')

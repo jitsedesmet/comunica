@@ -4,6 +4,7 @@ import {
   Notation,
 } from '@comunica/utils-jest';
 import { ActorFunctionFactoryTermRegex } from '../lib';
+import { TermFunctionRegex } from '../lib/TermFunctionRegex';
 
 // Eventually, it might be nice to have a spec compliant regex engine
 // eslint-disable-next-line jest/no-disabled-tests
@@ -75,5 +76,26 @@ not pear"""`, '"^pear"', '"m"', 'false' ],
       [ '"Duplicate flag"', '"a"', '"ii"', 'Duplicate flag' ],
       [ '"Invalid pattern"', '"("', 'Invalid regular expression' ],
     ],
+  });
+});
+
+describe('TermFunctionRegex', () => {
+  describe('createMatches', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('only recompiles when the pattern or flags change', () => {
+      const compile = jest.spyOn(TermFunctionRegex, 'compile');
+      const matches = TermFunctionRegex.createMatches();
+      expect(matches('abc', 'B')).toMatchObject({ typedValue: false });
+      expect(matches('Bcd', 'B')).toMatchObject({ typedValue: true });
+      expect(compile).toHaveBeenCalledTimes(1);
+      expect(matches('abc', 'B', 'i')).toMatchObject({ typedValue: true });
+      expect(matches('bcd', 'B', 'i')).toMatchObject({ typedValue: true });
+      expect(compile).toHaveBeenCalledTimes(2);
+      expect(matches('abc', 'C', 'i')).toMatchObject({ typedValue: true });
+      expect(compile).toHaveBeenCalledTimes(3);
+    });
   });
 });
