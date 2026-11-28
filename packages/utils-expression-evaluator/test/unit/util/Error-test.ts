@@ -63,8 +63,14 @@ describe('Errors', () => {
     });
 
     it('with other input', () => {
-      expect((new ExtensionFunctionError('test', 'error')).message).toBe('Error thrown in test');
+      expect((new ExtensionFunctionError('test', 'rate limited')).message).toBe('Error thrown in test: rate limited');
+      expect((new ExtensionFunctionError('test', { message: 1 })).message)
+        .toBe('Error thrown in test: [object Object]');
+    });
+
+    it('with nullish input', () => {
       expect((new ExtensionFunctionError('test', undefined)).message).toBe('Error thrown in test');
+      expect((new ExtensionFunctionError('test', null)).message).toBe('Error thrown in test');
     });
   });
 
@@ -79,6 +85,17 @@ describe('Errors', () => {
       });
       expect(result).toBeInstanceOf(ExpressionError);
       expect(result.message).toBe('error');
+    });
+
+    it('should return an expression error for other values that the call throws', () => {
+      expect(tryOrExpressionError(() => {
+        // eslint-disable-next-line ts/no-throw-literal
+        throw 'rate limited';
+      }).message).toBe('rate limited');
+      expect(tryOrExpressionError(() => {
+        // eslint-disable-next-line ts/no-throw-literal
+        throw undefined;
+      }).message).toBe('');
     });
   });
 });

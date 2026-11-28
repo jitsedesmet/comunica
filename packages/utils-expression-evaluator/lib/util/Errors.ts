@@ -167,30 +167,43 @@ export class InvalidExpression<T> extends Error {
 }
 
 /**
+ * Describe a thrown value by its message if it has one, such as an Error or an ExpressionError,
+ * or else by its string form.
+ * @param thrown The thrown value.
+ * @return The description, or undefined for a nullish value.
+ */
+function describeThrown(thrown: unknown): string | undefined {
+  if (thrown === undefined || thrown === null) {
+    return undefined;
+  }
+  const { message } = <{ message?: unknown }> thrown;
+  return typeof message === 'string' ? message : String(thrown);
+}
+
+/**
  * An error that an extension function or aggregate threw, such as an Error or an ExpressionError,
- * described by the message and the stack of what was thrown, if any.
+ * described by the description and the stack of what was thrown, if any.
  */
 export class ExtensionFunctionError extends Error {
   public constructor(name: string, functionError: unknown) {
-    const { message, stack } = <{ message?: unknown; stack?: unknown }> (functionError ?? {});
-    if (typeof message === 'string') {
-      super(`Error thrown in ${name}: ${message}${typeof stack === 'string' ? `\n${stack}` : ''}`);
-    } else {
-      super(`Error thrown in ${name}`);
-    }
+    const description = describeThrown(functionError);
+    const stack = (<{ stack?: unknown } | undefined> functionError)?.stack;
+    super(description === undefined ?
+      `Error thrown in ${name}` :
+      `Error thrown in ${name}: ${description}${typeof stack === 'string' ? `\n${stack}` : ''}`);
   }
 }
 
 /**
  * Call a function that reports invalid input by throwing, and return the expression error of what it throws instead.
  * @param call The function call.
- * @return The result of the call, or the expression error with the message of the error it throws.
+ * @return The result of the call, or the expression error with the description of what it throws.
  */
 export function tryOrExpressionError<T>(call: () => T): T | ExpressionError {
   try {
     return call();
   } catch (error: unknown) {
-    return new ExpressionError((<Error> error).message);
+    return new ExpressionError(describeThrown(error));
   }
 }
 
