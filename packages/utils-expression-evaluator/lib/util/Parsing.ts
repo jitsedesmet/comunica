@@ -8,7 +8,7 @@ import type {
   IYearMonthDurationRepresentation,
 } from '@comunica/types';
 import { simplifyDurationRepresentation } from './DateTimeHelpers';
-import { ParseError } from './Errors';
+import { isExpressionError, ParseError } from './Errors';
 import { maximumDayInMonthFor } from './SpecAlgos';
 
 /**
@@ -49,42 +49,22 @@ export function parseXSDDecimal(value: string): number | undefined {
 }
 
 /**
- * Return the parsed value, or a {@link ParseError} if parsing failed.
- * @param parsed The parsed value, or undefined if parsing failed.
- * @param value The string that was parsed.
- * @param type The name of the type the string was parsed as.
- * @return The parsed value, or the parse error.
- */
-function parsedOrError<T>(parsed: T | undefined, value: string, type: string): T | ParseError {
-  return parsed ?? new ParseError(value, type);
-}
-
-/**
- * Parses an xsd:dateTime.
- * @param dateTimeStr The string to parse.
- * @return The dateTime, or undefined if the string is not a valid xsd:dateTime.
- */
-export function parseDateTimeOrUndefined(dateTimeStr: string): IDateTimeRepresentation | undefined {
-  // https://www.w3.org/TR/xmlschema-2/#dateTime
-  const [ date, time ] = dateTimeStr.split('T');
-  if (time === undefined) {
-    return undefined;
-  }
-  const parsedDate = parseDateOrUndefined(date);
-  if (!parsedDate) {
-    return undefined;
-  }
-  const parsedTime = parseTimeAllowingHour24OrUndefined(time);
-  return parsedTime && { ...parsedDate, ...parsedTime };
-}
-
-/**
  * Parses an xsd:dateTime.
  * @param dateTimeStr The string to parse.
  * @return The dateTime, or a {@link ParseError} if the string is not a valid xsd:dateTime.
  */
 export function parseDateTime(dateTimeStr: string): IDateTimeRepresentation | ParseError {
-  return parsedOrError(parseDateTimeOrUndefined(dateTimeStr), dateTimeStr, 'dateTime');
+  // https://www.w3.org/TR/xmlschema-2/#dateTime
+  const [ date, time ] = dateTimeStr.split('T');
+  if (time === undefined) {
+    return new ParseError(dateTimeStr, 'dateTime');
+  }
+  const parsedDate = parseDate(date);
+  const parsedTime = parseTimeAllowingHour24(time);
+  if (isExpressionError(parsedDate) || isExpressionError(parsedTime)) {
+    return new ParseError(dateTimeStr, 'dateTime');
+  }
+  return { ...parsedDate, ...parsedTime };
 }
 
 function parseTimeZone(timeZoneStr: string): Partial<ITimeZoneRepresentation> {
@@ -106,16 +86,16 @@ function parseTimeZone(timeZoneStr: string): Partial<ITimeZoneRepresentation> {
 /**
  * Parses an xsd:date.
  * @param dateStr The string to parse.
- * @return The date, or undefined if the string is not a valid xsd:date.
+ * @return The date, or a {@link ParseError} if the string is not a valid xsd:date.
  */
-export function parseDateOrUndefined(dateStr: string): IDateRepresentation | undefined {
+export function parseDate(dateStr: string): IDateRepresentation | ParseError {
   // https://www.w3.org/TR/xmlschema-2/#date-lexical-representation
   const formatted = dateStr.replaceAll(
     /^(-)?([123456789]*\d{4})-(\d\d)-(\d\d)(Z|([+-]\d\d:\d\d))?$/gu,
     '$11!$2!$3!$4!$5',
   );
   if (formatted === dateStr) {
-    return undefined;
+    return new ParseError(dateStr, 'date');
   }
   const dateStrings = formatted.split('!');
   const date = dateStrings.slice(0, -1).map(Number);
@@ -127,30 +107,21 @@ export function parseDateOrUndefined(dateStr: string): IDateRepresentation | und
     ...parseTimeZone(dateStrings[4]),
   };
   if (!(res.month >= 1 && res.month <= 12) || !(res.day >= 1 && res.day <= maximumDayInMonthFor(res.year, res.month))) {
-    return undefined;
+    return new ParseError(dateStr, 'date');
   }
   return res;
 }
 
 /**
- * Parses an xsd:date.
- * @param dateStr The string to parse.
- * @return The date, or a {@link ParseError} if the string is not a valid xsd:date.
- */
-export function parseDate(dateStr: string): IDateRepresentation | ParseError {
-  return parsedOrError(parseDateOrUndefined(dateStr), dateStr, 'date');
-}
-
-/**
  * Parses an xsd:time, keeping 24:00:00 so a dateTime can roll it over to the next day.
  * @param timeStr The string to parse.
- * @return The time, or undefined if the string is not a valid xsd:time.
+ * @return The time, or a {@link ParseError} if the string is not a valid xsd:time.
  */
-function parseTimeAllowingHour24OrUndefined(timeStr: string): ITimeRepresentation | undefined {
+function parseTimeAllowingHour24(timeStr: string): ITimeRepresentation | ParseError {
   // https://www.w3.org/TR/xmlschema-2/#time-lexical-repr
   const formatted = timeStr.replaceAll(/^(\d\d):(\d\d):(\d\d(\.\d+)?)(Z|([+-]\d\d:\d\d))?$/gu, '$1!$2!$3!$5');
   if (formatted === timeStr) {
-    return undefined;
+    return new ParseError(timeStr, 'time');
   }
   const timeStrings = formatted.split('!');
   const time = timeStrings.slice(0, -1).map(Number);
@@ -164,20 +135,7 @@ function parseTimeAllowingHour24OrUndefined(timeStr: string): ITimeRepresentatio
 
   if (res.seconds >= 60 || res.minutes >= 60 || res.hours > 24 ||
     (res.hours === 24 && (res.minutes !== 0 || res.seconds !== 0))) {
-    return undefined;
-  }
-  return res;
-}
-
-/**
- * Parses an xsd:time.
- * @param timeStr The string to parse.
- * @return The time, or undefined if the string is not a valid xsd:time.
- */
-export function parseTimeOrUndefined(timeStr: string): ITimeRepresentation | undefined {
-  const res = parseTimeAllowingHour24OrUndefined(timeStr);
-  if (res) {
-    res.hours %= 24;
+    return new ParseError(timeStr, 'time');
   }
   return res;
 }
@@ -188,22 +146,26 @@ export function parseTimeOrUndefined(timeStr: string): ITimeRepresentation | und
  * @return The time, or a {@link ParseError} if the string is not a valid xsd:time.
  */
 export function parseTime(timeStr: string): ITimeRepresentation | ParseError {
-  return parsedOrError(parseTimeOrUndefined(timeStr), timeStr, 'time');
+  const res = parseTimeAllowingHour24(timeStr);
+  if (!isExpressionError(res)) {
+    res.hours %= 24;
+  }
+  return res;
 }
 
 /**
  * Parses an xsd:duration.
  * @param durationStr The string to parse.
- * @return The duration, or undefined if the string is not a valid xsd:duration.
+ * @return The duration, or a {@link ParseError} if the string is not a valid xsd:duration.
  */
-export function parseDurationOrUndefined(durationStr: string): Partial<IDurationRepresentation> | undefined {
+export function parseDuration(durationStr: string): Partial<IDurationRepresentation> | ParseError {
   // https://www.w3.org/TR/xmlschema-2/#duration-lexical-repr
   const [ dayNotation, timeNotation ] = durationStr.split('T');
 
   // Handle date part
   const formattedDayDur = dayNotation.replaceAll(/^(-)?P(\d+Y)?(\d+M)?(\d+D)?$/gu, '$11S!$2!$3!$4');
   if (formattedDayDur === dayNotation) {
-    return undefined;
+    return new ParseError(durationStr, 'duration');
   }
 
   const durationStrings = formattedDayDur.split('!');
@@ -211,13 +173,13 @@ export function parseDurationOrUndefined(durationStr: string): Partial<IDuration
     const formattedTimeDur = timeNotation.replaceAll(/^(\d+H)?(\d+M)?(\d+(\.\d+)?S)?$/gu, '$1!$2!$3');
 
     if (timeNotation === '' || timeNotation === formattedTimeDur) {
-      return undefined;
+      return new ParseError(durationStr, 'duration');
     }
     durationStrings.push(...formattedTimeDur.split('!'));
   }
   const duration = durationStrings.map(str => str.slice(0, -1));
   if (!duration.slice(1).some(Boolean)) {
-    return undefined;
+    return new ParseError(durationStr, 'duration');
   }
 
   const sign = <-1 | 1> Number(duration[0]);
@@ -232,47 +194,14 @@ export function parseDurationOrUndefined(durationStr: string): Partial<IDuration
 }
 
 /**
- * Parses an xsd:duration.
- * @param durationStr The string to parse.
- * @return The duration, or a {@link ParseError} if the string is not a valid xsd:duration.
- */
-export function parseDuration(durationStr: string): Partial<IDurationRepresentation> | ParseError {
-  return parsedOrError(parseDurationOrUndefined(durationStr), durationStr, 'duration');
-}
-
-/**
- * Parses an xsd:yearMonthDuration.
- * @param durationStr The string to parse.
- * @return The duration, or undefined if the string is not a valid xsd:yearMonthDuration.
- */
-export function parseYearMonthDurationOrUndefined(durationStr: string):
-Partial<IYearMonthDurationRepresentation> | undefined {
-  const res = parseDurationOrUndefined(durationStr);
-  if (!res || [ 'hours', 'minutes', 'seconds', 'day' ].some(key => Boolean((<any> res)[key]))) {
-    return undefined;
-  }
-  return res;
-}
-
-/**
  * Parses an xsd:yearMonthDuration.
  * @param durationStr The string to parse.
  * @return The duration, or a {@link ParseError} if the string is not a valid xsd:yearMonthDuration.
  */
 export function parseYearMonthDuration(durationStr: string): Partial<IYearMonthDurationRepresentation> | ParseError {
-  return parsedOrError(parseYearMonthDurationOrUndefined(durationStr), durationStr, 'yearMonthDuration');
-}
-
-/**
- * Parses an xsd:dayTimeDuration.
- * @param durationStr The string to parse.
- * @return The duration, or undefined if the string is not a valid xsd:dayTimeDuration.
- */
-export function parseDayTimeDurationOrUndefined(durationStr: string):
-Partial<IDayTimeDurationRepresentation> | undefined {
-  const res = parseDurationOrUndefined(durationStr);
-  if (!res || [ 'year', 'month' ].some(key => Boolean((<any> res)[key]))) {
-    return undefined;
+  const res = parseDuration(durationStr);
+  if (isExpressionError(res) || [ 'hours', 'minutes', 'seconds', 'day' ].some(key => Boolean((<any> res)[key]))) {
+    return new ParseError(durationStr, 'yearMonthDuration');
   }
   return res;
 }
@@ -283,5 +212,9 @@ Partial<IDayTimeDurationRepresentation> | undefined {
  * @return The duration, or a {@link ParseError} if the string is not a valid xsd:dayTimeDuration.
  */
 export function parseDayTimeDuration(durationStr: string): Partial<IDayTimeDurationRepresentation> | ParseError {
-  return parsedOrError(parseDayTimeDurationOrUndefined(durationStr), durationStr, 'dayTimeDuration');
+  const res = parseDuration(durationStr);
+  if (isExpressionError(res) || [ 'year', 'month' ].some(key => Boolean((<any> res)[key]))) {
+    return new ParseError(durationStr, 'dayTimeDuration');
+  }
+  return res;
 }

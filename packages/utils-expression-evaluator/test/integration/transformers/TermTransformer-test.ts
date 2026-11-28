@@ -288,6 +288,10 @@ describe('TermTransformer', () => {
         returnNonLexicalTest('apple', DT.XSD_DATE_TIME);
       });
 
+      it('datatype: dateTime that JavaScript can parse', () => {
+        returnNonLexicalTest('2022-01-02', DT.XSD_DATE_TIME);
+      });
+
       it('datatype: date', () => {
         returnNonLexicalTest('apple', DT.XSD_DATE);
       });

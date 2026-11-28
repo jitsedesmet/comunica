@@ -1,4 +1,5 @@
 import type { Expression, GeneralSuperTypeDict, ISuperTypeProvider } from '@comunica/types';
+import { isExpressionError } from '@comunica/types';
 import { Algebra } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
 import * as RDFString from 'rdf-string';
@@ -83,36 +84,43 @@ export class TermTransformer implements ITermTransformer {
       return new E.DirLangStringLiteral(lit.value, lit.language, <'ltr' | 'rtl'> lit.direction);
     }
     if (TypeURL.XSD_YEAR_MONTH_DURATION in superTypeDict) {
-      const duration = P.parseYearMonthDurationOrUndefined(lit.value);
-      return duration ?
-        new E.YearMonthDurationLiteral(duration, lit.value, dataType) :
-        this.createNonLexicalLiteral(lit, dataType);
+      const duration = P.parseYearMonthDuration(lit.value);
+      return isExpressionError(duration) ?
+        this.createNonLexicalLiteral(lit, dataType) :
+        new E.YearMonthDurationLiteral(duration, lit.value, dataType);
     }
     if (TypeURL.XSD_DAY_TIME_DURATION in superTypeDict) {
-      const duration = P.parseDayTimeDurationOrUndefined(lit.value);
-      return duration ?
-        new E.DayTimeDurationLiteral(duration, lit.value, dataType) :
-        this.createNonLexicalLiteral(lit, dataType);
+      const duration = P.parseDayTimeDuration(lit.value);
+      return isExpressionError(duration) ?
+        this.createNonLexicalLiteral(lit, dataType) :
+        new E.DayTimeDurationLiteral(duration, lit.value, dataType);
     }
     if (TypeURL.XSD_DURATION in superTypeDict) {
-      const duration = P.parseDurationOrUndefined(lit.value);
-      return duration ?
-        new E.DurationLiteral(duration, lit.value, dataType) :
-        this.createNonLexicalLiteral(lit, dataType);
+      const duration = P.parseDuration(lit.value);
+      return isExpressionError(duration) ?
+        this.createNonLexicalLiteral(lit, dataType) :
+        new E.DurationLiteral(duration, lit.value, dataType);
     }
     if (TypeURL.XSD_DATE_TIME in superTypeDict) {
-      const dateTime = Number.isNaN(new Date(lit.value).getTime()) ? undefined : P.parseDateTimeOrUndefined(lit.value);
-      return dateTime ?
-        new E.DateTimeLiteral(dateTime, lit.value, dataType) :
-        this.createNonLexicalLiteral(lit, dataType);
+      if (Number.isNaN(new Date(lit.value).getTime())) {
+        return this.createNonLexicalLiteral(lit, dataType);
+      }
+      const dateTime = P.parseDateTime(lit.value);
+      return isExpressionError(dateTime) ?
+        this.createNonLexicalLiteral(lit, dataType) :
+        new E.DateTimeLiteral(dateTime, lit.value, dataType);
     }
     if (TypeURL.XSD_DATE in superTypeDict) {
-      const date = P.parseDateOrUndefined(lit.value);
-      return date ? new E.DateLiteral(date, lit.value, dataType) : this.createNonLexicalLiteral(lit, dataType);
+      const date = P.parseDate(lit.value);
+      return isExpressionError(date) ?
+        this.createNonLexicalLiteral(lit, dataType) :
+        new E.DateLiteral(date, lit.value, dataType);
     }
     if (TypeURL.XSD_TIME in superTypeDict) {
-      const time = P.parseTimeOrUndefined(lit.value);
-      return time ? new E.TimeLiteral(time, lit.value, dataType) : this.createNonLexicalLiteral(lit, dataType);
+      const time = P.parseTime(lit.value);
+      return isExpressionError(time) ?
+        this.createNonLexicalLiteral(lit, dataType) :
+        new E.TimeLiteral(time, lit.value, dataType);
     }
     if (TypeURL.XSD_BOOLEAN in superTypeDict) {
       if (lit.value !== 'true' && lit.value !== 'false' && lit.value !== '1' && lit.value !== '0') {
