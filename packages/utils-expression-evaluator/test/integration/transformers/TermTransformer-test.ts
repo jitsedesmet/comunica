@@ -108,6 +108,11 @@ describe('TermTransformer', () => {
         termTransformer.transformRDFTermUnsafe(null);
       }).toThrow(Err.InvalidExpression);
     });
+
+    it('unknown term type', () => {
+      expect(() => termTransformer.transformRDFTermUnsafe(<any> { termType: 'Unknown' }))
+        .toThrow(Err.InvalidExpression);
+    });
   });
 
   describe('ordering literals', () => {
