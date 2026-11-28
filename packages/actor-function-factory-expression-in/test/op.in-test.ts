@@ -23,6 +23,7 @@ describe('evaluations of \'IN\'', () => {
     notation: Notation.Infix,
     aliases: merge(numeric, bool),
     testTable: `
+      '(1 IN (1))' (true) = true
       1 (2,1,3) = true
       1 (2,1.0,3) = true
       1 (2,3) = false
