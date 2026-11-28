@@ -67,6 +67,10 @@ export function runTestTable(arg: TestTableConfig): void {
     // We throw this error and don't just say all is well because not providing a table is probably a user mistake.
     throw new Error('Can not test if no testTable, testArray, or errorTable is provided');
   }
+  if ((arg.testArray ?? arg.errorArray) && (arg.testTable ?? arg.errorTable)) {
+    // Array tables would silently skip the rows of string tables
+    throw new Error('Can not combine testArray or errorArray with testTable or errorTable');
+  }
 
   let testTable: ArrayTable | UnaryTable | BinaryTable | VariableTable;
   if (arg.testArray ?? arg.errorArray) {

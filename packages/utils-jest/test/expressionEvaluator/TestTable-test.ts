@@ -196,6 +196,18 @@ describe('TestTable', () => {
       })).toThrow('Can not test if no testTable, testArray, or errorTable is provided');
     });
 
+    it('throws when arrays and tables are combined', () => {
+      expect(() => runTestTable({
+        operation: 'op',
+        arity: 2,
+        notation: Notation.Infix,
+        testArray: [[ '1', '2', '3' ]],
+        errorTable: `
+          1 2 = 'error'
+        `,
+      })).toThrow('Can not combine testArray or errorArray with testTable or errorTable');
+    });
+
     it('throws when VariableTableParser receives an unparseable row', () => {
       expect(() => runTestTable({
         operation: 'op',
