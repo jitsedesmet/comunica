@@ -1,4 +1,4 @@
-import type { Expression, GeneralSuperTypeDict, ISuperTypeProvider } from '@comunica/types';
+import type { Expression, ExpressionError, GeneralSuperTypeDict, ISuperTypeProvider } from '@comunica/types';
 import { isExpressionError } from '@comunica/types';
 import { Algebra } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
@@ -84,43 +84,29 @@ export class TermTransformer implements ITermTransformer {
       return new E.DirLangStringLiteral(lit.value, lit.language, <'ltr' | 'rtl'> lit.direction);
     }
     if (TypeURL.XSD_YEAR_MONTH_DURATION in superTypeDict) {
-      const duration = P.parseYearMonthDuration(lit.value);
-      return isExpressionError(duration) ?
-        this.createNonLexicalLiteral(lit, dataType) :
-        new E.YearMonthDurationLiteral(duration, lit.value, dataType);
+      return this.parsedOrNonLexical(lit, dataType, P.parseYearMonthDuration, duration =>
+        new E.YearMonthDurationLiteral(duration, lit.value, dataType));
     }
     if (TypeURL.XSD_DAY_TIME_DURATION in superTypeDict) {
-      const duration = P.parseDayTimeDuration(lit.value);
-      return isExpressionError(duration) ?
-        this.createNonLexicalLiteral(lit, dataType) :
-        new E.DayTimeDurationLiteral(duration, lit.value, dataType);
+      return this.parsedOrNonLexical(lit, dataType, P.parseDayTimeDuration, duration =>
+        new E.DayTimeDurationLiteral(duration, lit.value, dataType));
     }
     if (TypeURL.XSD_DURATION in superTypeDict) {
-      const duration = P.parseDuration(lit.value);
-      return isExpressionError(duration) ?
-        this.createNonLexicalLiteral(lit, dataType) :
-        new E.DurationLiteral(duration, lit.value, dataType);
+      return this.parsedOrNonLexical(lit, dataType, P.parseDuration, duration =>
+        new E.DurationLiteral(duration, lit.value, dataType));
     }
     if (TypeURL.XSD_DATE_TIME in superTypeDict) {
       if (Number.isNaN(new Date(lit.value).getTime())) {
         return this.createNonLexicalLiteral(lit, dataType);
       }
-      const dateTime = P.parseDateTime(lit.value);
-      return isExpressionError(dateTime) ?
-        this.createNonLexicalLiteral(lit, dataType) :
-        new E.DateTimeLiteral(dateTime, lit.value, dataType);
+      return this.parsedOrNonLexical(lit, dataType, P.parseDateTime, dateTime =>
+        new E.DateTimeLiteral(dateTime, lit.value, dataType));
     }
     if (TypeURL.XSD_DATE in superTypeDict) {
-      const date = P.parseDate(lit.value);
-      return isExpressionError(date) ?
-        this.createNonLexicalLiteral(lit, dataType) :
-        new E.DateLiteral(date, lit.value, dataType);
+      return this.parsedOrNonLexical(lit, dataType, P.parseDate, date => new E.DateLiteral(date, lit.value, dataType));
     }
     if (TypeURL.XSD_TIME in superTypeDict) {
-      const time = P.parseTime(lit.value);
-      return isExpressionError(time) ?
-        this.createNonLexicalLiteral(lit, dataType) :
-        new E.TimeLiteral(time, lit.value, dataType);
+      return this.parsedOrNonLexical(lit, dataType, P.parseTime, time => new E.TimeLiteral(time, lit.value, dataType));
     }
     if (TypeURL.XSD_BOOLEAN in superTypeDict) {
       if (lit.value !== 'true' && lit.value !== 'false' && lit.value !== '1' && lit.value !== '0') {
@@ -161,6 +147,26 @@ export class TermTransformer implements ITermTransformer {
    * @param dataType The datatype of the literal.
    * @return The non-lexical literal.
    */
+  /**
+   * Create the literal of a parsed lexical form, or a non-lexical literal if the lexical form cannot be parsed.
+   * @param lit The RDF literal.
+   * @param dataType The datatype of the literal.
+   * @param parse The parser of the lexical form.
+   * @param create The creator of the literal from the parsed value.
+   * @return The created literal, or the non-lexical literal.
+   */
+  private parsedOrNonLexical<T>(
+    lit: RDF.Literal,
+    dataType: string,
+    parse: (lexicalForm: string) => T,
+    create: (value: Exclude<T, ExpressionError>) => E.Literal<any>,
+  ): E.Literal<any> {
+    const parsed = parse(lit.value);
+    return isExpressionError(parsed) ?
+      this.createNonLexicalLiteral(lit, dataType) :
+      create(<Exclude<T, ExpressionError>> parsed);
+  }
+
   private createNonLexicalLiteral(lit: RDF.Literal, dataType: string): E.NonLexicalLiteral {
     return new E.NonLexicalLiteral(undefined, dataType, this.superTypeProvider, lit.value);
   }

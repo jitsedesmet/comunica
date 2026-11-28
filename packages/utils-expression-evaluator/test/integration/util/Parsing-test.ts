@@ -61,5 +61,10 @@ describe('util/parsing', () => {
       expect((<ParseError> parseDateTime('2010-13-21T11:28:01Z')).message)
         .toBe('Failed to parse "2010-13-21T11:28:01Z" as dateTime.');
     });
+
+    it('should return an error for dateTimes with an invalid time', () => {
+      expect((<ParseError> parseDateTime('2010-12-21T11:61:01Z')).message)
+        .toBe('Failed to parse "2010-12-21T11:61:01Z" as dateTime.');
+    });
   });
 });

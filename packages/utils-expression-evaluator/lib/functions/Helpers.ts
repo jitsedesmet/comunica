@@ -21,7 +21,7 @@ import * as C from '../util/Consts';
 import { TypeURL } from '../util/Consts';
 import type { ExpressionError } from '../util/Errors';
 import * as Err from '../util/Errors';
-import { IncompatibleLanguageOperation, isExpressionError, mapUnlessExpressionError } from '../util/Errors';
+import { IncompatibleLanguageOperation, isExpressionError } from '../util/Errors';
 import type {
   ArgumentType,
 } from './OverloadTree';
@@ -590,7 +590,7 @@ export function expressionToVar(
  * @param args The arguments.
  * @return The error, or undefined if no argument is a non-lexical literal.
  */
-export function nonLexicalArgumentError(
+function nonLexicalArgumentError(
   exprEval: IInternalEvaluator,
   args: TermExpression[],
 ): Err.InvalidLexicalForm | undefined {
@@ -618,31 +618,6 @@ export function nonLexicalComparisonError(
 }
 
 /**
- * If any of the arguments is a non-lexical literal, an error is returned or string comparison of their value is
- * performed depending on the value of the nonLexicalComparison option.
- *
- * @param {IInternalEvaluator} exprEval - The expression evaluator.
- * @param {Literal<ISerializable>} left - The left operand.
- * @param {Literal<ISerializable>} right - The right operand.
- *
- * @returns {undefined | -1 | 0 | 1 | Err.InvalidLexicalForm}
- * If there are no non-lexical arguments, undefined is returned. This tells the caller to handle the rest, it's safe.
- * If there is a non-lexical argument and nonLexicalComparison is true, it returns the result of the string comparison,
- * and otherwise an {@link Err.InvalidLexicalForm} error.
- */
-export function nonLexicalComparisonHandler(
-  exprEval: IInternalEvaluator,
-  left: Literal<ISerializable>,
-  right: Literal<ISerializable>,
-): undefined | -1 | 0 | 1 | Err.InvalidLexicalForm {
-  if (!(left instanceof NonLexicalLiteral) && !(right instanceof NonLexicalLiteral)) {
-    return undefined;
-  }
-  return nonLexicalComparisonError(exprEval, [ left, right ]) ??
-    (left.str() === right.str() ? 0 : (left.str() < right.str() ? -1 : 1));
-}
-
-/**
  * Compare two literals, where non-lexical literals are compared by their string,
  * or result in an error, depending on the nonLexicalComparison option.
  * @param exprEval The evaluator.
@@ -657,9 +632,15 @@ export function compareLiterals<LiteralType extends Literal<ISerializable>>(
   compareValues: (literals: readonly [LiteralType, LiteralType]) => boolean,
   satisfiesStringOrder: (order: -1 | 0 | 1) => boolean,
 ): E.BooleanLiteral | ExpressionError {
-  const nonLexicalOrder = nonLexicalComparisonHandler(exprEval, literals[0], literals[1]);
-  if (nonLexicalOrder === undefined) {
+  const [ left, right ] = literals;
+  if (!(left instanceof NonLexicalLiteral) && !(right instanceof NonLexicalLiteral)) {
     return bool(compareValues(literals));
   }
-  return mapUnlessExpressionError(nonLexicalOrder, order => bool(satisfiesStringOrder(order)));
+  if (!exprEval.context.get(KeysExpressionEvaluator.nonLexicalComparison)) {
+    const nonLexical = left instanceof NonLexicalLiteral ? left : right;
+    return new Err.InvalidLexicalForm(nonLexical.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)));
+  }
+  const leftString = left.str();
+  const rightString = right.str();
+  return bool(satisfiesStringOrder(leftString === rightString ? 0 : (leftString < rightString ? -1 : 1)));
 }

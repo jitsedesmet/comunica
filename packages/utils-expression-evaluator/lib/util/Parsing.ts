@@ -60,8 +60,11 @@ export function parseDateTime(dateTimeStr: string): IDateTimeRepresentation | Pa
     return new ParseError(dateTimeStr, 'dateTime');
   }
   const parsedDate = parseDate(date);
+  if (isExpressionError(parsedDate)) {
+    return new ParseError(dateTimeStr, 'dateTime');
+  }
   const parsedTime = parseTimeAllowingHour24(time);
-  if (isExpressionError(parsedDate) || isExpressionError(parsedTime)) {
+  if (isExpressionError(parsedTime)) {
     return new ParseError(dateTimeStr, 'dateTime');
   }
   return { ...parsedDate, ...parsedTime };
@@ -200,7 +203,7 @@ export function parseDuration(durationStr: string): Partial<IDurationRepresentat
  */
 export function parseYearMonthDuration(durationStr: string): Partial<IYearMonthDurationRepresentation> | ParseError {
   const res = parseDuration(durationStr);
-  if (isExpressionError(res) || [ 'hours', 'minutes', 'seconds', 'day' ].some(key => Boolean((<any> res)[key]))) {
+  if (isExpressionError(res) || [ res.day, res.hours, res.minutes, res.seconds ].some(Boolean)) {
     return new ParseError(durationStr, 'yearMonthDuration');
   }
   return res;
@@ -213,7 +216,7 @@ export function parseYearMonthDuration(durationStr: string): Partial<IYearMonthD
  */
 export function parseDayTimeDuration(durationStr: string): Partial<IDayTimeDurationRepresentation> | ParseError {
   const res = parseDuration(durationStr);
-  if (isExpressionError(res) || [ 'year', 'month' ].some(key => Boolean((<any> res)[key]))) {
+  if (isExpressionError(res) || [ res.year, res.month ].some(Boolean)) {
     return new ParseError(durationStr, 'dayTimeDuration');
   }
   return res;

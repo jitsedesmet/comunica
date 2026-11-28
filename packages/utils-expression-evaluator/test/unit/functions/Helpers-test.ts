@@ -2,7 +2,7 @@ import type { ExpressionEvaluator } from '@comunica/actor-expression-evaluator-f
 import { KeysExpressionEvaluator, KeysInitQuery } from '@comunica/context-entries';
 import type { FunctionArgumentsCache, ISuperTypeProvider } from '@comunica/types';
 import { getMockEEActionContext, getMockEEFactory, getMockExpression } from '@comunica/utils-jest';
-import type { Builder } from '../../../lib';
+import type { Builder, Literal } from '../../../lib';
 import {
   effectiveBooleanValue,
   ExpressionError,
@@ -14,7 +14,7 @@ import {
   bool,
   declare,
   integer,
-  nonLexicalComparisonHandler,
+  compareLiterals,
 } from '../../../lib';
 import { EBVCoercionError } from '../../../lib/util/Errors';
 
@@ -87,15 +87,20 @@ describe('The function helper file', () => {
     });
   });
 
-  describe('nonLexicalComparisonHandler', () => {
+  describe('compareLiterals', () => {
     const getExpressionEvaluator =
       async(nonLexicalComparison = false) => <ExpressionEvaluator> await getMockEEFactory().run({
         algExpr: getMockExpression('true'),
         context: getMockEEActionContext().set(KeysExpressionEvaluator.nonLexicalComparison, nonLexicalComparison),
       }, undefined);
+    const compareValues = fn(() => true);
+    const satisfiesStringOrder = fn((order: -1 | 0 | 1) => order === 1);
+    const compare = (exprEval: ExpressionEvaluator, literals: [Literal<any>, Literal<any>]): unknown =>
+      compareLiterals(exprEval, literals, compareValues, satisfiesStringOrder);
     let nonLexicalOperand: NonLexicalLiteral;
 
     beforeEach(async() => {
+      jest.clearAllMocks();
       nonLexicalOperand = new NonLexicalLiteral(
         undefined,
         TypeURL.XSD_INTEGER,
@@ -107,19 +112,25 @@ describe('The function helper file', () => {
     describe('with non-lexical operands', () => {
       it('return an error when nonLexicalComparison is false', async() => {
         const exprEval = await getExpressionEvaluator();
-        expect(nonLexicalComparisonHandler(exprEval, nonLexicalOperand, integer(0))).toBeInstanceOf(InvalidLexicalForm);
+        expect(compare(exprEval, [ integer(0), nonLexicalOperand ])).toBeInstanceOf(InvalidLexicalForm);
+        expect(compare(exprEval, [ nonLexicalOperand, integer(0) ])).toBeInstanceOf(InvalidLexicalForm);
       });
 
-      it('return comparison result when nonLexicalComparison is true', async() => {
+      it('compare their strings when nonLexicalComparison is true', async() => {
         const exprEval = await getExpressionEvaluator(true);
-        expect(nonLexicalComparisonHandler(exprEval, nonLexicalOperand, integer(0))).toBe(1);
+        expect(compare(exprEval, [ nonLexicalOperand, integer(0) ])).toEqual(bool(true));
+        expect(compare(exprEval, [ integer(0), nonLexicalOperand ])).toEqual(bool(false));
+        expect(compare(exprEval, [ nonLexicalOperand, nonLexicalOperand ])).toEqual(bool(false));
+        expect(satisfiesStringOrder.mock.calls).toEqual([[ 1 ], [ -1 ], [ 0 ]]);
+        expect(compareValues).not.toHaveBeenCalled();
       });
     });
 
     describe('without non-lexical operands', () => {
-      it('returns undefined', async() => {
+      it('compares their values', async() => {
         const exprEval = await getExpressionEvaluator();
-        expect(nonLexicalComparisonHandler(exprEval, integer(0), integer(1))).toBeUndefined();
+        expect(compare(exprEval, [ integer(0), integer(1) ])).toEqual(bool(true));
+        expect(compareValues).toHaveBeenCalledWith([ integer(0), integer(1) ]);
       });
     });
   });
