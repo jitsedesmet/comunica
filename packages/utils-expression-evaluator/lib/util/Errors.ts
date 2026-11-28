@@ -166,10 +166,15 @@ export class InvalidExpression<T> extends Error {
   }
 }
 
+/**
+ * An error that an extension function or aggregate threw, such as an Error or an ExpressionError,
+ * described by the message and the stack of what was thrown, if any.
+ */
 export class ExtensionFunctionError extends Error {
   public constructor(name: string, functionError: unknown) {
-    if (functionError instanceof Error) {
-      super(`Error thrown in ${name}: ${functionError.message}${functionError.stack ? `\n${functionError.stack}` : ''}`);
+    const { message, stack } = <{ message?: unknown; stack?: unknown }> (functionError ?? {});
+    if (typeof message === 'string') {
+      super(`Error thrown in ${name}: ${message}${typeof stack === 'string' ? `\n${stack}` : ''}`);
     } else {
       super(`Error thrown in ${name}`);
     }

@@ -58,8 +58,14 @@ describe('Errors', () => {
       expect((new ExtensionFunctionError('test', error)).message).toBe('Error thrown in test: error');
     });
 
+    it('with an expression error', () => {
+      expect((new ExtensionFunctionError('test', new ExpressionError('error'))).message)
+        .toBe('Error thrown in test: error');
+    });
+
     it('with other input', () => {
       expect((new ExtensionFunctionError('test', 'error')).message).toBe('Error thrown in test');
+      expect((new ExtensionFunctionError('test', undefined)).message).toBe('Error thrown in test');
     });
   });
 

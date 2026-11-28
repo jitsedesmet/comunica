@@ -25,11 +25,12 @@ export class NamedExtension extends ExpressionFunctionBase {
         if (isExpressionError(evaluatedArgs)) {
           return evaluatedArgs;
         }
-        const result = await callExtensionFunction(this.operator, () => functionDefinition(evaluatedArgs.map(term =>
-          term.toRDF(exprEval.context.getSafe(KeysInitQuery.dataFactory)))));
-        return mapUnlessExpressionError(result, term =>
-          new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
-            .transformRDFTermUnsafe(term));
+        const dataFactory = exprEval.context.getSafe(KeysInitQuery.dataFactory);
+        return callExtensionFunction(this.operator, async() => mapUnlessExpressionError(
+          await functionDefinition(evaluatedArgs.map(term => term.toRDF(dataFactory))),
+          term => new TermTransformer(exprEval.context.getSafe(KeysExpressionEvaluator.superTypeProvider))
+            .transformRDFTermUnsafe(term),
+        ));
       },
     });
   }

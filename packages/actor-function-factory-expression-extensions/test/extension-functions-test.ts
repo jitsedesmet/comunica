@@ -38,6 +38,9 @@ describe('extension functions:', () => {
       if (functionNamedNode.value === 'https://example.org/functions#sparql-error') {
         return async(_: RDF.Term[]) => new ExpressionError('sparql error');
       }
+      if (functionNamedNode.value === 'https://example.org/functions#no-term') {
+        return async(_: RDF.Term[]) => <any> undefined;
+      }
     };
 
     describe('Can be evaluated', () => {
@@ -132,6 +135,24 @@ describe('extension functions:', () => {
         aliases: merge(numeric, bool),
         rejectionTable: `
           3i = 'Error thrown in https://example.org/functions#bad'
+          `,
+      });
+    });
+
+    describe('throws error when an implementation returns no term', () => {
+      runFuncTestTable({
+        registeredActors: [
+          args => new ActorFunctionFactoryExpressionExtensions(args),
+        ],
+        arity: 1,
+        notation: Notation.Function,
+        operation: '<https://example.org/functions#no-term>',
+        config: new ActionContext({
+          [KeysInitQuery.extensionFunctionCreator.name]: extensionFunctions,
+        }),
+        aliases: numeric,
+        rejectionTable: `
+          3i = 'Error thrown in https://example.org/functions#no-term: Invalid SPARQL Expression'
           `,
       });
     });
