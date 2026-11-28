@@ -73,6 +73,7 @@ not pear"""`, '"^pear"', '"m"', 'false' ],
     errorArray: [
       [ '"Invalid flags"', '"a"', '"a"', 'Invalid flags' ],
       [ '"Duplicate flag"', '"a"', '"ii"', 'Duplicate flag' ],
+      [ '"Invalid pattern"', '"("', 'Invalid regular expression' ],
     ],
   });
 });

@@ -82,6 +82,8 @@ describe('evaluation of \'replace\' replacement strings like', () => {
       [ '"abc"', '"x"', '"$"', 'Invalid replacement string \'$\': \'$\' must be followed by a digit' ],
       [ '"abc"', '"b"', String.raw`"\\"`, 'must be followed by \'\\\' or \'$\'' ],
       [ '"abc"', '"b"', String.raw`"\\a"`, 'must be followed by \'\\\' or \'$\'' ],
+      [ '"abc"', '"b"', '"c"', '"z"', 'Invalid flags' ],
+      [ '"abc"', '"("', '"c"', 'Invalid regular expression' ],
     ],
   });
 });

@@ -102,22 +102,17 @@ export class TermFunctionReplace extends TermFunctionBase {
    * @param pattern An fn:replace pattern.
    * @param replacement An fn:replace replacement string.
    * @param flags fn:replace flags.
-   * @return The arguments for String.prototype.replaceAll, or the error of an invalid replacement string.
+   * @return The arguments for String.prototype.replaceAll,
+   * or the error of invalid flags, an invalid pattern, or an invalid replacement string.
    */
   public static compile(pattern: string, replacement: string, flags: string): ICompiledReplace | ExpressionError {
-    flags = TermFunctionRegex.cleanFlags(flags);
-    if (flags.includes('x')) {
-      pattern = TermFunctionRegex.flagX(pattern);
+    const regex = TermFunctionRegex.compile(pattern, flags, true);
+    if (isExpressionError(regex)) {
+      return regex;
     }
-    const literal = flags.includes('q');
-    if (literal) {
-      pattern = TermFunctionRegex.flagQ(pattern);
-    }
-    flags = flags.replaceAll(/[qx]/gu, '');
-    const regex = new RegExp(pattern, `${flags}g`);
 
     // With the 'q' flag, the replacement is used as-is.
-    if (literal) {
+    if (flags.includes('q')) {
       return { regex, replacer: TermFunctionReplace.escapeJsReplacement(replacement) };
     }
     const parsedReplacement = TermFunctionReplace.parseReplacement(replacement);
@@ -129,7 +124,7 @@ export class TermFunctionReplace extends TermFunctionBase {
       return { regex, replacer: TermFunctionReplace.escapeJsReplacement(literals[0]) };
     }
 
-    const groupCount = TermFunctionReplace.countGroups(pattern);
+    const groupCount = TermFunctionReplace.countGroups(regex.source);
     const groups = references.map((digits, i) => {
       const [ group, trailing ] = TermFunctionReplace.resolveGroupReference(digits, groupCount);
       literals[i + 1] = trailing + literals[i + 1];

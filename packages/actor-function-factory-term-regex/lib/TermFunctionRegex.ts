@@ -5,6 +5,9 @@ import type {
 import {
   bool,
   declare,
+  ExpressionError,
+  isExpressionError,
+  mapUnlessExpressionError,
   SparqlOperator,
   TypeAlias,
   TypeURL,
@@ -25,17 +28,28 @@ export class TermFunctionRegex extends TermFunctionBase {
     });
   }
 
-  private static regex2(): (text: string, pattern: string) => BooleanLiteral {
-    return (text: string, pattern: string) => bool(TermFunctionRegex.matches(text, pattern));
+  private static regex2(): (text: string, pattern: string) => BooleanLiteral | ExpressionError {
+    return (text: string, pattern: string) => TermFunctionRegex.matches(text, pattern);
   }
 
-  private static regex3(): (text: string, pattern: string, flags: string) => BooleanLiteral {
-    return (text: string, pattern: string, flags: string) => bool(TermFunctionRegex.matches(text, pattern, flags));
+  private static regex3(): (text: string, pattern: string, flags: string) => BooleanLiteral | ExpressionError {
+    return (text: string, pattern: string, flags: string) => TermFunctionRegex.matches(text, pattern, flags);
   }
 
   // https://www.w3.org/TR/xpath-functions/#func-matches
-  // https://www.w3.org/TR/xpath-functions/#flags
-  private static matches(text: string, pattern: string, flags = ''): boolean {
+  private static matches(text: string, pattern: string, flags = ''): BooleanLiteral | ExpressionError {
+    return mapUnlessExpressionError(TermFunctionRegex.compile(pattern, flags), regex => bool(regex.test(text)));
+  }
+
+  /**
+   * Compile an XPath regular expression, as REGEX and REPLACE take it, into a JavaScript one.
+   * https://www.w3.org/TR/xpath-functions/#flags
+   * @param pattern The XPath pattern.
+   * @param flags The XPath flags.
+   * @param global If the JavaScript regular expression must match globally, as String.prototype.replaceAll requires.
+   * @return The regular expression, or the error of invalid flags or an invalid pattern.
+   */
+  public static compile(pattern: string, flags: string, global = false): RegExp | ExpressionError {
     // Flags:
     //   i: case-insensitive: same as the 'i' flag in JavaScript
     //   m: multi-line mode: same as the 'm' flag in JavaScript
@@ -46,29 +60,40 @@ export class TermFunctionRegex extends TermFunctionBase {
     //   q: regex-no-metacharacters:
     //      all characters in the regular expression are treated as representing themselves, not as metacharacters
     //      If it is used together with the m, s, or x flag, that flag has no effect.
-    flags = TermFunctionRegex.cleanFlags(flags);
-    if (flags.includes('x')) {
+    const cleanedFlags = TermFunctionRegex.cleanFlags(flags);
+    if (isExpressionError(cleanedFlags)) {
+      return cleanedFlags;
+    }
+    if (cleanedFlags.includes('x')) {
       pattern = TermFunctionRegex.flagX(pattern);
     }
-    if (flags.includes('q')) {
+    if (cleanedFlags.includes('q')) {
       pattern = TermFunctionRegex.flagQ(pattern);
     }
-    const reg = new RegExp(pattern, flags.replaceAll(/[qx]/gu, ''));
-    return reg.test(text);
+    try {
+      return new RegExp(pattern, `${cleanedFlags.replaceAll(/[qx]/gu, '')}${global ? 'g' : ''}`);
+    } catch (error: unknown) {
+      return new ExpressionError((<Error> error).message);
+    }
   }
 
-  public static cleanFlags(flags: string): string {
+  /**
+   * Validate XPath flags, and convert them into the flags of a JavaScript regular expression, keeping 'q' and 'x'.
+   * @param flags The XPath flags.
+   * @return The converted flags, or the error of invalid or duplicate flags.
+   */
+  public static cleanFlags(flags: string): string | ExpressionError {
     // Check flag validity
     if (!/^[imsxq]*$/u.test(flags)) {
-      throw new Error('Invalid flags');
+      return new ExpressionError('Invalid flags');
     }
     const duplicateFlag = [ ...flags ]
       .find((value, index, self) => self.indexOf(value) !== index);
     if (duplicateFlag) {
-      throw new Error(`Duplicate flag: ${duplicateFlag}`);
+      return new ExpressionError(`Duplicate flag: ${duplicateFlag}`);
     }
     // If the 'q' flag is used, the 'm', 's', and 'x' flags have no effect
-    if (flags?.includes('q')) {
+    if (flags.includes('q')) {
       flags = flags.replaceAll(/[msx]/gu, '');
     }
     // Add the JS 'u' flag to the flags to allow for safer regex execution.
