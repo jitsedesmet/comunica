@@ -170,7 +170,8 @@ export abstract class AggregateEvaluator extends ArgumentsAggregateEvaluator<RDF
   /**
    * Get the given term as a numeric literal, as aggregates such as SUM and AVG only accept numeric literals.
    * @param term The evaluated term.
-   * @return The numeric literal, or the expression error if the term is no numeric literal.
+   * @return The numeric literal, or the expression error if the term is no numeric literal,
+   * or has an invalid lexical form.
    */
   protected termToNumericOrError(term: RDF.Term): Eval.NumericLiteral | Eval.ExpressionError {
     const literal = this.termToLiteralOrError(term);
@@ -182,7 +183,8 @@ export abstract class AggregateEvaluator extends ArgumentsAggregateEvaluator<RDF
         `Term datatype ${literal.datatype.value} with value ${literal.value} is not a numeric literal`,
       );
     }
-    return <Eval.NumericLiteral> this.termTransformer.transformLiteral(literal);
+    const numeric = this.termTransformer.transformLiteral(literal);
+    return Eval.isNonLexicalLiteral(numeric) ? new Eval.InvalidLexicalForm(literal) : <Eval.NumericLiteral> numeric;
   }
 
   /**

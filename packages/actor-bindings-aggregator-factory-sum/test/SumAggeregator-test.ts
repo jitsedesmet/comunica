@@ -173,5 +173,18 @@ describe('SumAggregator', () => {
       ];
       await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });
+
+    it('has no result for a single term with an invalid lexical form', async() => {
+      const aggregator = await createAggregator({
+        expressionEvaluatorFactory,
+        mediatorFunctionFactory,
+        context,
+        distinct: false,
+      });
+      const input = [
+        BF.bindings([[ DF.variable('x'), termInt('non-lexical') ]]),
+      ];
+      await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
+    });
   });
 });

@@ -5,7 +5,7 @@ import type { ActorExpressionEvaluatorFactory } from '@comunica/bus-expression-e
 import type { MediatorFunctionFactory } from '@comunica/bus-function-factory';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext } from '@comunica/types';
-import { SparqlOperator } from '@comunica/utils-expression-evaluator';
+import { ExpressionError, SparqlOperator } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   BF,
@@ -186,11 +186,25 @@ describe('AverageAggregator', () => {
       await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
     });
 
-    it('has no result if the division errors', async() => {
+    it('has no result for a single term with an invalid lexical form', async() => {
       const input = [
         BF.bindings([[ DF.variable('x'), termInt('non-lexical') ]]),
       ];
       await expect(runAggregator(aggregator, input)).resolves.toBeUndefined();
+    });
+
+    it('has no result if the division errors', async() => {
+      const averageAggregator = await createAggregator({
+        mediatorFunctionFactory,
+        expressionEvaluatorFactory,
+        context,
+        distinct: false,
+      });
+      (<any> averageAggregator).divisionFunction = { applyOnTerms: () => new ExpressionError('division error') };
+      const input = [
+        BF.bindings([[ DF.variable('x'), termInt('1') ]]),
+      ];
+      await expect(runAggregator(averageAggregator, input)).resolves.toBeUndefined();
     });
   });
 });
