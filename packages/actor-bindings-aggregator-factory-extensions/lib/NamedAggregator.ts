@@ -1,5 +1,5 @@
-import { isSkippedByAggregates } from '@comunica/bus-bindings-aggregator-factory';
-import type { ExpressionError, IBindingsAggregator, IExpressionEvaluator, IExtensionAggregator } from '@comunica/types';
+import { ArgumentsAggregateEvaluator } from '@comunica/bus-bindings-aggregator-factory';
+import type { ExpressionError, IExpressionEvaluator, IExtensionAggregator } from '@comunica/types';
 import { bindingsToString } from '@comunica/utils-bindings-factory';
 import {
   callExtensionFunction,
@@ -10,66 +10,41 @@ import type * as RDF from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 
 /**
- * Aggregates bindings with an extension aggregate.
- * Evaluates the arguments of the aggregate call, handles DISTINCT and errors like the built-in aggregates do,
- * and puts the evaluated arguments into the extension aggregator.
+ * Aggregates bindings with an extension aggregate, which takes a list of arguments.
  * Expression errors leave the result unbound, and are reported as warnings to help debugging,
  * while errors that the extension aggregator throws fail the query.
- * TODO(next major): extend AggregateEvaluator instead, once it supports lists of arguments.
  */
-export class NamedAggregator implements IBindingsAggregator {
-  private readonly putArguments = new Set<string>();
-  private errorOccurred = false;
-
+export class NamedAggregator extends ArgumentsAggregateEvaluator<RDF.Term[]> {
   public constructor(
     private readonly name: string,
     private readonly evaluators: IExpressionEvaluator[],
-    private readonly distinct: boolean,
+    distinct: boolean,
     private readonly aggregator: IExtensionAggregator,
     private readonly logWarn: (message: string, data?: () => any) => void,
-  ) {}
-
-  public async putBindings(bindings: RDF.Bindings): Promise<void> {
-    if (this.errorOccurred) {
-      return;
-    }
-    const args = valuesOrExpressionError(
-      await Promise.all(this.evaluators.map(evaluator => evaluator.evaluate(bindings))),
-    );
-    if (this.errorOccurred || isSkippedByAggregates(args)) {
-      return;
-    }
-    const error = isExpressionError(args) ? args : await this.putDistinctArguments(args);
-    if (isExpressionError(error)) {
-      this.errorOccurred = true;
-      this.logWarn(
-        `Error occurred while aggregating with extension aggregate ${this.name}.`,
-        () => ({ error: error.message, bindings: bindingsToString(bindings) }),
-      );
-    }
+  ) {
+    super(distinct);
   }
 
-  /**
-   * Put the evaluated arguments into the extension aggregator, unless the aggregate is DISTINCT
-   * and these arguments have been put before.
-   * @param args The evaluated arguments.
-   * @return Nothing, or the expression error that the extension aggregator returned.
-   */
-  private async putDistinctArguments(args: RDF.Term[]): Promise<void | ExpressionError> {
-    if (this.distinct) {
-      const key = JSON.stringify(args.map(arg => termToString(arg)));
-      if (this.putArguments.has(key)) {
-        return;
-      }
-      this.putArguments.add(key);
-    }
+  protected async evaluateArguments(bindings: RDF.Bindings): Promise<RDF.Term[] | ExpressionError> {
+    return valuesOrExpressionError(await Promise.all(this.evaluators.map(evaluator => evaluator.evaluate(bindings))));
+  }
+
+  protected argumentsKey(args: RDF.Term[]): string {
+    return JSON.stringify(args.map(arg => termToString(arg)));
+  }
+
+  protected putArguments(args: RDF.Term[]): Promise<void | ExpressionError> {
     return callExtensionFunction(this.name, () => this.aggregator.put(args));
   }
 
-  public async result(): Promise<RDF.Term | undefined> {
-    if (this.errorOccurred) {
-      return undefined;
-    }
+  protected override handleError(error: ExpressionError, bindings: RDF.Bindings): void {
+    this.logWarn(
+      `Error occurred while aggregating with extension aggregate ${this.name}.`,
+      () => ({ error: error.message, bindings: bindingsToString(bindings) }),
+    );
+  }
+
+  protected async aggregateResult(): Promise<RDF.Term | undefined> {
     const result = await callExtensionFunction(this.name, () => this.aggregator.result());
     if (isExpressionError(result)) {
       this.logWarn(

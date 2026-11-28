@@ -24,8 +24,7 @@ export class SumAggregator extends AggregateEvaluator {
   }
 
   public putTerm(term: RDF.Term): void | ExpressionError {
-    const sum = this.addToSum(this.state, term, (left, right) =>
-      this.additionFunction.applyOnTerms([ left, right ], this.evaluator));
+    const sum = this.addToSum(this.state, term, this.additionFunction);
     if (isExpressionError(sum)) {
       return sum;
     }

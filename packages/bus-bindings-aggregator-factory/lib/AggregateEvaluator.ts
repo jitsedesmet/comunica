@@ -1,45 +1,121 @@
+import type { ITermFunction } from '@comunica/bus-function-factory';
 import { KeysExpressionEvaluator } from '@comunica/context-entries';
-import type { IExpressionEvaluator, ISuperTypeProvider, ITermComparator, TermExpression } from '@comunica/types';
+import type {
+  IBindingsAggregator,
+  IExpressionEvaluator,
+  ISuperTypeProvider,
+  ITermComparator,
+} from '@comunica/types';
 import * as Eval from '@comunica/utils-expression-evaluator';
 import type * as RDF from '@rdfjs/types';
 import * as RdfString from 'rdf-string';
 
 /**
- * Check if an aggregate skips a solution because of the evaluation of its arguments,
- * as aggregates ignore solutions for which an argument is unbound, rather than leaving their result unbound.
- * @param evaluation The evaluated argument, or the first error of evaluating the arguments.
- * @return If the solution is skipped.
+ * The base class of aggregators, which put the evaluated arguments of each solution into the aggregate.
+ * Solutions for which an argument is unbound are skipped, as aggregates ignore them rather than leaving their result
+ * unbound, DISTINCT aggregates put the same arguments only once,
+ * and an expression error of evaluating or putting arguments leaves the result unbound.
+ * Built-in aggregates take a single term (see {@link AggregateEvaluator}), and extension aggregates a list of terms.
  */
-export function isSkippedByAggregates(evaluation: unknown): boolean {
-  return evaluation instanceof Eval.UnboundVariableError;
+export abstract class ArgumentsAggregateEvaluator<Arguments> implements IBindingsAggregator {
+  private errorOccurred = false;
+  private readonly putArgumentKeys = new Set<string>();
+
+  protected constructor(protected readonly distinct: boolean) {}
+
+  /**
+   * Evaluate the arguments of the aggregate.
+   * @param bindings The solution to evaluate the arguments against.
+   * @return The evaluated arguments, or the first error of evaluating them.
+   */
+  protected abstract evaluateArguments(bindings: RDF.Bindings): Promise<Arguments | Eval.ExpressionError>;
+
+  /**
+   * Identify the given arguments, as DISTINCT aggregates put the same arguments only once.
+   * @param args The evaluated arguments.
+   * @return The key of the arguments.
+   */
+  protected abstract argumentsKey(args: Arguments): string;
+
+  /**
+   * Put the evaluated arguments into the aggregate.
+   * @param args The evaluated arguments.
+   * @return Nothing, or the expression error if the arguments cannot be aggregated.
+   */
+  protected abstract putArguments(args: Arguments): void | Eval.ExpressionError | Promise<void | Eval.ExpressionError>;
+
+  /**
+   * Compute the result of the aggregate, after all solutions have been put without errors.
+   * @return The result, or undefined to leave the result unbound.
+   */
+  protected abstract aggregateResult(): RDF.Term | undefined | Promise<RDF.Term | undefined>;
+
+  /**
+   * Handle the expression error that leaves the result unbound, which does nothing by default.
+   * @param _error The expression error of evaluating or putting arguments.
+   * @param _bindings The solution of the error.
+   */
+  protected handleError(_error: Eval.ExpressionError, _bindings: RDF.Bindings): void {
+    // Errors only leave the result unbound by default.
+  }
+
+  public async putBindings(bindings: RDF.Bindings): Promise<void> {
+    if (this.errorOccurred) {
+      return;
+    }
+    const args = await this.evaluateArguments(bindings);
+    if (this.errorOccurred || args instanceof Eval.UnboundVariableError) {
+      return;
+    }
+    let error = Eval.isExpressionError(args) ? args : this.putDistinctArguments(args);
+    if (error instanceof Promise) {
+      error = await error;
+    }
+    if (Eval.isExpressionError(error)) {
+      this.errorOccurred = true;
+      this.handleError(error, bindings);
+    }
+  }
+
+  /**
+   * Put the evaluated arguments into the aggregate, unless the aggregate is DISTINCT and they have been put before.
+   * @param args The evaluated arguments.
+   * @return Nothing, or the expression error if the arguments cannot be aggregated.
+   */
+  private putDistinctArguments(args: Arguments): void | Eval.ExpressionError | Promise<void | Eval.ExpressionError> {
+    if (this.distinct) {
+      const key = this.argumentsKey(args);
+      if (this.putArgumentKeys.has(key)) {
+        return;
+      }
+      this.putArgumentKeys.add(key);
+    }
+    return this.putArguments(args);
+  }
+
+  public async result(): Promise<RDF.Term | undefined> {
+    if (this.errorOccurred) {
+      return undefined;
+    }
+    return this.aggregateResult();
+  }
 }
 
 /**
- * This is the base class for all aggregators.
+ * The base class of the built-in aggregators, which take a single term.
  * NOTE: The wildcard count aggregator significantly differs from the others and overloads parts of this class.
- * TODO(next major): In the extension aggregator (NamedAggregator) we basically have a copy of this AggregateEvaluator,
- *  but that one supports a list of arguments. Instead, we should generalize this class to a list of arguments,
- *  possibly empty, and to asynchronous putTerm and termResult.
- *  That way, the aggregator of extension aggregates (NamedAggregator) extend this abstract class instead of
- *  near-copying implementation.
  */
-export abstract class AggregateEvaluator {
-  private errorOccurred = false;
-
-  protected readonly variableValues: Set<string>;
-
+export abstract class AggregateEvaluator extends ArgumentsAggregateEvaluator<RDF.Term> {
   protected readonly superTypeProvider: ISuperTypeProvider;
   protected readonly termTransformer: Eval.TermTransformer;
 
   protected constructor(
     protected readonly evaluator: IExpressionEvaluator,
-    protected readonly distinct: boolean,
+    distinct: boolean,
   ) {
-    this.errorOccurred = false;
+    super(distinct);
     this.superTypeProvider = evaluator.context.getSafe(KeysExpressionEvaluator.superTypeProvider);
     this.termTransformer = new Eval.TermTransformer(this.superTypeProvider);
-
-    this.variableValues = new Set();
   }
 
   /**
@@ -60,44 +136,19 @@ export abstract class AggregateEvaluator {
     return undefined;
   }
 
-  /**
-   * Base implementation of putBindings, that evaluates to a term and then calls putTerm.
-   * The WildcardCountAggregator will completely discard this implementation.
-   * @param bindings
-   */
-  public async putBindings(bindings: RDF.Bindings): Promise<void> {
-    if (this.errorOccurred) {
-      return;
-    }
-    const term = await this.evaluator.evaluate(bindings);
-    if (this.errorOccurred || isSkippedByAggregates(term)) {
-      return;
-    }
-    if (Eval.isExpressionError(term) || Eval.isExpressionError(this.putDistinctTerm(term))) {
-      this.errorOccurred = true;
-    }
+  protected evaluateArguments(bindings: RDF.Bindings): Promise<RDF.Term | Eval.ExpressionError> {
+    return this.evaluator.evaluate(bindings);
   }
 
-  /**
-   * Aggregate the given term, unless the aggregate is DISTINCT and the term has been aggregated before.
-   * @param term The evaluated term.
-   * @return Nothing, or the expression error if the term cannot be aggregated.
-   */
-  private putDistinctTerm(term: RDF.Term): void | Eval.ExpressionError {
-    if (this.distinct) {
-      const key = RdfString.termToString(term);
-      if (this.variableValues.has(key)) {
-        return;
-      }
-      this.variableValues.add(key);
-    }
+  protected argumentsKey(term: RDF.Term): string {
+    return RdfString.termToString(term);
+  }
+
+  protected putArguments(term: RDF.Term): void | Eval.ExpressionError {
     return this.putTerm(term);
   }
 
-  public async result(): Promise<RDF.Term | undefined> {
-    if (this.errorOccurred) {
-      return undefined;
-    }
+  protected aggregateResult(): RDF.Term | undefined {
     return this.termResult();
   }
 
@@ -135,19 +186,20 @@ export abstract class AggregateEvaluator {
    * Add a term to a sum of numeric literals, as SUM and AVG do.
    * @param sum The sum so far, or undefined if no term has been added yet.
    * @param term The evaluated term.
-   * @param add The addition of two numeric literals.
+   * @param additionFunction The addition of numeric literals.
    * @return The new sum, or the expression error if the term is no numeric literal or cannot be added.
    */
   protected addToSum(
     sum: Eval.NumericLiteral | undefined,
     term: RDF.Term,
-    add: (left: Eval.NumericLiteral, right: Eval.NumericLiteral) => TermExpression | Eval.ExpressionError,
+    additionFunction: ITermFunction,
   ): Eval.NumericLiteral | Eval.ExpressionError {
     const numericTerm = this.termToNumericOrError(term);
     if (sum === undefined || Eval.isExpressionError(numericTerm)) {
       return numericTerm;
     }
-    return <Eval.NumericLiteral | Eval.ExpressionError> add(sum, numericTerm);
+    return <Eval.NumericLiteral | Eval.ExpressionError>
+      additionFunction.applyOnTerms([ sum, numericTerm ], this.evaluator);
   }
 
   /**

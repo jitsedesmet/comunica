@@ -28,8 +28,7 @@ export class AverageAggregator extends AggregateEvaluator implements IBindingsAg
   }
 
   public putTerm(term: RDF.Term): void | Eval.ExpressionError {
-    const sum = this.addToSum(this.state?.sum, term, (left, right) =>
-      this.additionFunction.applyOnTerms([ left, right ], this.evaluator));
+    const sum = this.addToSum(this.state?.sum, term, this.additionFunction);
     if (Eval.isExpressionError(sum)) {
       return sum;
     }
