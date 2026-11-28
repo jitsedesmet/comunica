@@ -12,7 +12,6 @@ import type {
 } from '@comunica/types';
 import { ExpressionType } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
-import * as C from '../util/Consts';
 import { TypeURL } from '../util/Consts';
 import * as Err from '../util/Errors';
 import { serializeDate, serializeDateTime, serializeDuration, serializeTime } from '../util/Serialization';
@@ -24,12 +23,12 @@ export abstract class Term implements TermExpression {
   public abstract toRDF(dataFactory: ComunicaDataFactory): RDF.Term;
 
   /**
-   * The string form of this term, which only throws for terms that have none, such as blank nodes,
+   * The string form of this term, which throws for terms that have none, such as blank nodes,
    * as functions only call it on terms that have one.
    * @return The string form.
    */
   public str(): string {
-    throw new Err.InvalidArgumentTypes([ this ], C.SparqlOperator.STR);
+    throw new Err.UnexpectedError(`Term of type ${this.termType} has no string form`, this);
   }
 
   public coerceEBV(): boolean | ExpressionError {

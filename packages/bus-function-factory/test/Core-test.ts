@@ -116,7 +116,7 @@ describe('TermFunctionBase', () => {
 
     it('should not catch errors that the overload throws', () => {
       concreteFunction.mockReturnValue(() => {
-        throw new ExpressionError('pear');
+        throw new Error('pear');
       });
       expect(() => func.applyOnTerms([ term1 ], <any> { context })).toThrow('pear');
     });

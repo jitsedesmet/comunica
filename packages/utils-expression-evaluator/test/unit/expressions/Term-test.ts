@@ -3,7 +3,6 @@ import { getMockSuperTypeProvider } from '@comunica/utils-jest';
 import { DataFactory } from 'rdf-data-factory';
 import {
   BlankNode,
-  InvalidArgumentTypes,
   TypeURL,
   DoubleLiteral,
   FloatLiteral,
@@ -17,7 +16,7 @@ const DF = new DataFactory();
 
 describe('Term', () => {
   it('throws for the string form of terms that have none', () => {
-    expect(() => new BlankNode('b').str()).toThrow(InvalidArgumentTypes);
+    expect(() => new BlankNode('b').str()).toThrow('Term of type blankNode has no string form');
   });
 
   describe('has isNonLexicalLiteral function', () => {
