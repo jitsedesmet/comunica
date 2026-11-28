@@ -7,7 +7,6 @@ import type {
 import {
   InvalidArgumentTypes,
   isExpressionError,
-  rethrowUnlessExpressionError,
   valuesOrExpressionError,
 } from '@comunica/utils-expression-evaluator';
 import type { IExpressionFunction, ITermFunction } from '../ActorFunctionFactory';
@@ -123,11 +122,7 @@ export class TermFunctionBase extends ExpressionFunctionBase implements ITermFun
     if (!concreteFunction) {
       return this.handleInvalidTypes(args);
     }
-    try {
-      return concreteFunction(exprEval)(args);
-    } catch (error: unknown) {
-      return rethrowUnlessExpressionError(error);
-    }
+    return concreteFunction(exprEval)(args);
   }
 
   /**

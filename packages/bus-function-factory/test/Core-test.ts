@@ -108,17 +108,15 @@ describe('TermFunctionBase', () => {
       expect(func.applyOnTerms([ term1 ], <any> { context })).toBeInstanceOf(InvalidArgumentTypes);
     });
 
-    it('should return expression errors that the overload throws', () => {
+    it('should return expression errors that the overload returns', () => {
       const error = new ExpressionError('apple');
-      concreteFunction.mockReturnValue(() => {
-        throw error;
-      });
+      concreteFunction.mockReturnValue(() => error);
       expect(func.applyOnTerms([ term1 ], <any> { context })).toBe(error);
     });
 
-    it('should throw other errors that the overload throws', () => {
+    it('should not catch errors that the overload throws', () => {
       concreteFunction.mockReturnValue(() => {
-        throw new Error('pear');
+        throw new ExpressionError('pear');
       });
       expect(() => func.applyOnTerms([ term1 ], <any> { context })).toThrow('pear');
     });

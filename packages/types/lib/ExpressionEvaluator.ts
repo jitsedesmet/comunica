@@ -240,7 +240,7 @@ export type VariableExpression = IExpressionProps & {
 };
 
 /**
- * An implementation of a function on terms, which returns or throws an {@link ExpressionError} on errors.
+ * An implementation of a function on terms, which returns an {@link ExpressionError} on errors.
  */
 export type SimpleApplication = (args: TermExpression[]) => TermExpression | ExpressionError;
 export type SimpleApplicationTuple<T> = (args: T) => TermExpression | ExpressionError;

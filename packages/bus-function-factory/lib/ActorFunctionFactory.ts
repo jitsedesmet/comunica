@@ -35,7 +35,7 @@ export abstract class ActorFunctionFactory<TS = undefined> extends
 export interface IExpressionFunction {
   /**
    * Apply the function on the arguments of the given context.
-   * Errors of the function or its arguments are preferably returned, but may also be thrown.
+   * Implementations return rather than throw expression errors, although the evaluator still accepts thrown ones.
    * @param evalContext The arguments, bindings, and evaluator to apply the function with.
    * @return The resulting term, or the expression error of the function application.
    */
@@ -50,7 +50,8 @@ export interface IExpressionFunction {
 export interface ITermFunction extends IExpressionFunction {
   supportsTermExpressions: true;
   /**
-   * Apply the function on evaluated arguments, returning instead of throwing an expression error.
+   * Apply the function on evaluated arguments.
+   * Implementations return rather than throw expression errors, which callers do not catch.
    * @param args The evaluated arguments.
    * @param exprEval The evaluator to apply the function with.
    * @return The resulting term, or the expression error of the function application.
