@@ -51,7 +51,7 @@ export class ActorQueryOperationExtend extends ActorQueryOperationTypedMediated<
           push(bindings);
           // But let's warn anyway
           this.logWarn(context, 'Expression error for extend operation', () => ({
-            error: result,
+            error: result.message,
             bindings: bindingsToString(bindings),
           }));
         } else {

@@ -317,8 +317,9 @@ IActorRdfJoinSelectivityOutput
           'Error occurred while evaluating a join expression.',
           expect.any(Function),
         );
-        const logData = (<() => { error: Error }> logWarnSpy.mock.calls[0][2])();
-        expect(logData.error).toEqual(new ExpressionError('expression error'));
+        const logData = (<() => { error: string; bindings: string }> logWarnSpy.mock.calls[0][2])();
+        expect(logData.error).toBe('expression error');
+        expect(logData.bindings).toEqual(expect.any(String));
       });
 
       it('should emit other errors', async() => {

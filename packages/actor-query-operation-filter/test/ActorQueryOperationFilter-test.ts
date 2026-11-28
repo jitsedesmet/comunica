@@ -13,7 +13,6 @@ import type { IQueryOperationResultBindings, Bindings, IActionContext } from '@c
 import type { Algebra } from '@comunica/utils-algebra';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
-import { isExpressionError } from '@comunica/utils-expression-evaluator';
 import {
   createFuncMediator,
   getMockEEActionContext,
@@ -181,7 +180,6 @@ describe('ActorQueryOperationFilter', () => {
     });
 
     it('Should log warning for an expressionError', async() => {
-      // The order is very important. This item requires isExpressionError to still have it's right definition.
       const logWarnSpy = jest.spyOn(<any> actor, 'logWarn');
       const op = {
         operation: AF.createFilter(AF.createBgp([]), erroringExpression),
@@ -195,10 +193,10 @@ describe('ActorQueryOperationFilter', () => {
       expect(logWarnSpy).toHaveBeenCalledTimes(3);
       for (const [ index, call ] of logWarnSpy.mock.calls.entries()) {
         if (index === 0) {
-          const dataCB = <() => { error: any; bindings: Bindings }>call[2];
+          const dataCB = <() => { error: string; bindings: Bindings }>call[2];
           const { error, bindings } = dataCB();
           // eslint-disable-next-line jest/no-conditional-expect
-          expect(isExpressionError(error)).toBeTruthy();
+          expect(error).toContain('Argument types not valid');
           // eslint-disable-next-line jest/no-conditional-expect
           expect(bindings).toBe(`{
   "a": "\\"1\\""

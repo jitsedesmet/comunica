@@ -36,7 +36,7 @@ export class NamedAggregator implements IBindingsAggregator {
         return;
       }
       if (isExpressionError(args)) {
-        this.markErrorOccurred(args, bindings);
+        this.markErrorOccurred(args.message, bindings);
         return;
       }
       if (this.distinct) {
@@ -54,7 +54,7 @@ export class NamedAggregator implements IBindingsAggregator {
 
   /**
    * Leave the result unbound because of an error, and report it as a warning.
-   * @param error The error that occurred while aggregating.
+   * @param error The message of the expression error, or the error that was thrown while aggregating.
    * @param bindings The bindings that were being aggregated.
    */
   private markErrorOccurred(error: unknown, bindings: RDF.Bindings): void {

@@ -111,7 +111,7 @@ describe('NamedAggregator', () => {
     expect(aggregator.put).not.toHaveBeenCalled();
     await expect(namedAggregator.result()).resolves.toBeUndefined();
     expect(logWarn).toHaveBeenCalledTimes(1);
-    expect(logWarn.mock.calls[0][1]().error).toBe(error);
+    expect(logWarn.mock.calls[0][1]().error).toBe('expression error');
   });
 
   it('should not put arguments evaluated after an error occurred', async() => {
