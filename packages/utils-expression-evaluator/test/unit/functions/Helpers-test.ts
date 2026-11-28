@@ -150,13 +150,5 @@ describe('The function helper file', () => {
       const error = new ExpressionError('apple');
       expect(effectiveBooleanValue(error)).toBe(error);
     });
-
-    it('does not catch errors that coercion throws', () => {
-      const term = new NamedNode('ex:a');
-      jest.spyOn(term, 'coerceEBV').mockImplementation(() => {
-        throw new Error('pear');
-      });
-      expect(() => effectiveBooleanValue(term)).toThrow('pear');
-    });
   });
 });

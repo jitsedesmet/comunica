@@ -151,17 +151,22 @@ runFuncTestTable({
 ```
 
 Aliases map the short names in the table to full RDF terms; the ones above are exported by this package.
-Instead of a `testTable`, an `errorTable` asserts that evaluation throws, where `''` accepts any error:
+Instead of a `testTable`, an `errorTable` asserts that evaluation results in an expression error,
+where `''` accepts any message:
 
 ```typescript
 runFuncTestTable({
-  errorTable: `3i 3i = 'Unknown named operator'`,
+  errorTable: `3i "a" = 'Equality test for literals with unsupported datatypes'`,
   arity: 2,
-  operation: '<https://example.org/functions#equal>',
+  operation: '=',
   aliases: numeric,
   notation: Notation.Infix,
 });
 ```
+
+A `rejectionTable` instead asserts that evaluation rejects, as it does for errors that are no expression errors,
+such as a function that is not implemented.
+The `testArray`, `errorArray` and `rejectionArray` options take arrays of rows instead.
 
 The remaining options are documented on the `FuncTestTableConfig` type.
 When a table is too restrictive, use `generalEvaluate` instead, which evaluates a full expression string.

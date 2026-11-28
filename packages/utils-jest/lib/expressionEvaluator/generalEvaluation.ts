@@ -51,25 +51,21 @@ Promise<{ asyncResult: RDF.Term; syncResult?: RDF.Term }> {
 }
 
 /**
- * Evaluate an expression that is expected to error.
+ * Evaluate an expression that is expected to result in an expression error, while errors it rejects with are rejected.
  * @param arg The expression and the configuration of its evaluation.
- * @return The expression error that the evaluation returned, or the error it rejected with, if any.
+ * @return The expression error that the evaluation resulted in, if any.
  */
 export async function generalErrorEvaluation(arg: IGeneralEvaluationArg):
-Promise<{ asyncError: unknown } | undefined> {
+Promise<{ asyncError: ExpressionError } | undefined> {
   const bindings: RDF.Bindings = arg.bindings ? arg.bindings : BF.bindings();
-  try {
-    const result = await evaluateAsync(
-      arg.expression,
-      bindings,
-      getMockEEActionContext(arg.generalEvaluationConfig),
-      arg.exprEvalFactory,
-      arg.toAlgebraParse,
-    );
-    return isExpressionError(result) ? { asyncError: result } : undefined;
-  } catch (error: unknown) {
-    return { asyncError: error };
-  }
+  const result = await evaluateAsync(
+    arg.expression,
+    bindings,
+    getMockEEActionContext(arg.generalEvaluationConfig),
+    arg.exprEvalFactory,
+    arg.toAlgebraParse,
+  );
+  return isExpressionError(result) ? { asyncError: result } : undefined;
 }
 
 const parser = new SparqlParser();

@@ -1,8 +1,9 @@
+import { ActorFunctionFactoryExpressionLogicalAnd } from '@comunica/actor-function-factory-expression-logical-and';
 import {
   getMockSuperTypeProvider,
   bool,
   Notation,
-  runTestTable,
+  runFuncTestTable,
 } from '@comunica/utils-jest';
 import type * as RDF from '@rdfjs/types';
 import { DataFactory } from 'rdf-data-factory';
@@ -81,14 +82,15 @@ describe('the coercion of RDF terms to it\'s EBV like', () => {
   });
 
   describe('using \'&&\' like', () => {
-    runTestTable({
+    runFuncTestTable({
+      registeredActors: [ args => new ActorFunctionFactoryExpressionLogicalAnd(args) ],
       arity: 2,
       notation: Notation.Infix,
       operation: '&&',
       aliases: bool,
       errorTable: `
-        ?a true = ''
-        <http://example.com> true = ''
+        ?a true = 'Unbound variable'
+        <http://example.com> true = 'Cannot coerce term to EBV'
      `,
     });
   });
