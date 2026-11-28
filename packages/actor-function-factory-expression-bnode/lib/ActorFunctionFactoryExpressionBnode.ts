@@ -3,7 +3,6 @@ import type {
   IActorFunctionFactoryArgs,
   IActorFunctionFactoryOutput,
   IActorFunctionFactoryOutputTerm,
-  IExpressionFunction,
 } from '@comunica/bus-function-factory';
 import {
   ActorFunctionFactoryDedicated,
@@ -20,16 +19,12 @@ export class ActorFunctionFactoryExpressionBnode extends ActorFunctionFactoryDed
     super({
       ...args,
       functionNames: [ SparqlOperator.BNODE ],
-      termFunction: false,
+      termFunction: true,
     });
   }
 
   public async run<T extends IActionFunctionFactory>(_: T):
   Promise<T extends { requireTermExpression: true } ? IActorFunctionFactoryOutputTerm : IActorFunctionFactoryOutput> {
-    return <T extends { requireTermExpression: true } ?
-      IActorFunctionFactoryOutputTerm :
-      IActorFunctionFactoryOutput>
-      <IExpressionFunction>
-      new ExpressionFunctionBnode();
+    return new ExpressionFunctionBnode();
   }
 }
