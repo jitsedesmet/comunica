@@ -550,6 +550,7 @@ describe('System test: QuerySparql', () => {
           await new Promise(resolve => bindingsStream.once('end', resolve));
 
           expect(onError).toHaveBeenCalledTimes(1);
+          expect(onError.mock.calls[0][0].message).toContain('functions#throwError');
           expect(onData).not.toHaveBeenCalled();
         });
 

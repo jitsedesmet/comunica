@@ -817,6 +817,20 @@ describe('ActorQueryOperationGroup', () => {
       expect(bindingsStream.destroyed).toBe(true);
     });
 
+    it('should destroy its input when its output is destroyed', async() => {
+      const { op, actor, mediatorQueryOperation } = constructCase({
+        inputBindings: [ BF.bindings([[ DF.variable('x'), DF.literal('a') ]]) ],
+        groupVariables: [ 'x' ],
+        inputVariables: [ 'x', 'y', 'z' ],
+        inputOp: simpleXYZinput,
+        aggregates: [ countY ],
+      });
+      const mediate = jest.spyOn(mediatorQueryOperation, 'mediate');
+      (<any> await actor.run(op, undefined)).bindingsStream.destroy();
+
+      expect((await mediate.mock.results[0].value).bindingsStream.destroyed).toBe(true);
+    });
+
     it('should reject in case something unexpected happens when collecting results', async() => {
       const temp = GroupsState.prototype.collectResults;
       jest.spyOn(GroupsState.prototype, 'collectResults').mockImplementation()
