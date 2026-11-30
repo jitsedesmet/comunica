@@ -80,13 +80,7 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
     } else {
       sortedStream = this.sortBindings(
         bindingsStream,
-        async(bindings) => {
-          const results: (Term | undefined)[] = Array.from({ length });
-          for (let i = 0; i < length; i++) {
-            results[i] = await this.evaluateSortExpression(evaluators[i], bindings);
-          }
-          return results;
-        },
+        bindings => Promise.all(evaluators.map(evaluator => this.evaluateSortExpression(evaluator, bindings))),
         (left, right) => {
           for (let i = 0; i < length; i++) {
             const compare = orderByEvaluator.orderTypes(left[i], right[i]);
@@ -109,7 +103,8 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
   }
 
   /**
-   * Sorts bindings on the results of their sort expressions, keeping the input order of equal bindings.
+   * Sorts bindings on their sort expression results, keeping equal bindings in input order so that a bounded sort
+   * returns exactly the first `limit` results of an unbounded one.
    * A hard evaluation error is emitted once on the sorted stream, which then ends without further evaluation.
    * @param bindingsStream The bindings to sort.
    * @param evaluateSortExpressions Evaluates the sort expressions on bindings.
@@ -133,8 +128,9 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
         try {
           results = await evaluateSortExpressions(bindings);
         } catch (error: unknown) {
-          // Not calling next stops the evaluation of further bindings,
-          // and closing the sorted stream discards the buffered bindings while still ending normally.
+          // Not calling next stops the evaluation of further bindings.
+          // Closing the sorted stream ends it normally without emitting the buffered bindings,
+          // whereas closing the annotated stream would flush them as if sorting had completed.
           sortedStream.emit('error', error);
           sortedStream.close();
           return;
@@ -143,8 +139,6 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
         next();
       },
     });
-    // Equal bindings keep their input order, which makes a bounded sort return exactly the
-    // first `limit` results of an unbounded one.
     const sortedStream = new SortIterator(
       annotatedStream,
       (left, right) => compareSortResults(left.results, right.results) || left.index - right.index,
@@ -166,12 +160,11 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
     try {
       return await evaluator.evaluate(bindings);
     } catch (error: unknown) {
-      // We ignore all Expression errors.
-      // Other errors (likely programming mistakes) are still propagated.
-      // I can't recall where this is defined in the spec.
-      if (!isExpressionError(<Error> error)) {
-        throw error;
+      if (isExpressionError(<Error> error)) {
+        return undefined;
       }
+      // Other errors are likely programming mistakes
+      throw error;
     }
   }
 
