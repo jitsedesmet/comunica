@@ -131,8 +131,11 @@ export class ActorQueryOperationOrderBy extends ActorQueryOperationTypedMediated
           // Not calling next stops the evaluation of further bindings.
           // Closing the sorted stream ends it normally without emitting the buffered bindings,
           // whereas closing the annotated stream would flush them as if sorting had completed.
-          sortedStream.emit('error', error);
-          sortedStream.close();
+          // A consumer that already ended the sorted stream no longer listens for errors.
+          if (!sortedStream.done) {
+            sortedStream.emit('error', error);
+            sortedStream.close();
+          }
           return;
         }
         push({ bindings, index: index++, results });
