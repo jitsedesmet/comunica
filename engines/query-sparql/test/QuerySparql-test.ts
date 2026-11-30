@@ -508,11 +508,31 @@ describe('System test: QuerySparql', () => {
         });
 
         it.each([
-          [ 'a FILTER', '?s2 ?p2 ?o2 FILTER(func:throwError(?o2))' ],
-          [ 'a FILTER over a left variable', '?s ?p2 ?o2 FILTER(func:throwError(?o2))' ],
-          [ 'a BIND over a left variable', '?s ?p2 ?o2 BIND(func:throwError(?o2) AS ?x)' ],
-          [ 'a BIND with a join expression', '?s2 ?p2 ?o2 BIND(func:throwError(?o2) AS ?x) FILTER(?o = ?o2)' ],
-        ])('emits a single error and ends when an extension function throws in %s in OPTIONAL', async(_, optional) => {
+          [
+            'a FILTER in OPTIONAL',
+            'SELECT * WHERE { ?s ?p ?o OPTIONAL { ?s2 ?p2 ?o2 FILTER(func:throwError(?o2)) } }',
+          ],
+          [
+            'a FILTER over a left variable in OPTIONAL',
+            'SELECT * WHERE { ?s ?p ?o OPTIONAL { ?s ?p2 ?o2 FILTER(func:throwError(?o2)) } }',
+          ],
+          [
+            'a BIND over a left variable in OPTIONAL',
+            'SELECT * WHERE { ?s ?p ?o OPTIONAL { ?s ?p2 ?o2 BIND(func:throwError(?o2) AS ?x) } }',
+          ],
+          [
+            'a BIND with a join expression in OPTIONAL',
+            'SELECT * WHERE { ?s ?p ?o OPTIONAL { ?s2 ?p2 ?o2 BIND(func:throwError(?o2) AS ?x) FILTER(?o = ?o2) } }',
+          ],
+          [
+            'a FILTER below GROUP BY',
+            'SELECT ?s (COUNT(*) AS ?count) WHERE { ?s ?p ?o FILTER(func:throwError(?o)) } GROUP BY ?s',
+          ],
+          [
+            'a BIND below an implicit group',
+            'SELECT (COUNT(*) AS ?count) WHERE { ?s ?p ?o BIND(func:throwError(?o) AS ?x) }',
+          ],
+        ])('emits a single error and ends when an extension function throws in %s', async(_, query) => {
           const context = <any> {
             sources: [ store ],
             extensionFunctions: {
@@ -521,8 +541,8 @@ describe('System test: QuerySparql', () => {
               },
             },
           };
-          const bindingsStream = await engine.queryBindings(`PREFIX func: <http://example.org/functions#>
-            SELECT * WHERE { ?s ?p ?o OPTIONAL { ${optional} } }`, context);
+          const bindingsStream = await engine
+            .queryBindings(`PREFIX func: <http://example.org/functions#>\n${query}`, context);
           const onData = jest.fn();
           const onError = jest.fn();
           bindingsStream.on('data', onData);

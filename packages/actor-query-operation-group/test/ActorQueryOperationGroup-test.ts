@@ -754,7 +754,7 @@ describe('ActorQueryOperationGroup', () => {
       ]});
     });
 
-    it('should pass errors in the input stream', async() => {
+    it('should emit the first error of its input once, and end after destroying its input', async() => {
       const inputBindings = [
         BF.bindings([
           [ DF.variable('x'), DF.literal('a') ],
@@ -780,10 +780,12 @@ describe('ActorQueryOperationGroup', () => {
       const myMediatorQueryOperation = {
         mediate: (arg: any) => Promise.resolve({
           bindingsStream,
-          metadata: () => Promise.resolve({ cardinality: { type: 'exact', value: inputBindings.length }}),
+          metadata: () => Promise.resolve({
+            cardinality: { type: 'exact', value: inputBindings.length },
+            variables: [ 'x', 'y' ].map(name => ({ variable: DF.variable(name), canBeUndef: false })),
+          }),
           operated: arg,
           type: 'bindings',
-          variables: [ 'x', 'y' ],
         }),
       };
       const { op } = constructCase({
@@ -802,9 +804,17 @@ describe('ActorQueryOperationGroup', () => {
         mediatorBindingsAggregatorFactory,
       });
 
-      await expect(async() => arrayifyStream((<any> await actor.run(op, undefined)).bindingsStream))
-        .rejects
-        .toBeTruthy();
+      const output = (<any> await actor.run(op, undefined)).bindingsStream;
+      const onData = jest.fn();
+      const onError = jest.fn();
+      output.on('data', onData);
+      output.on('error', onError);
+      await new Promise(resolve => output.once('end', resolve));
+
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith('Test error');
+      expect(onData).not.toHaveBeenCalled();
+      expect(bindingsStream.destroyed).toBe(true);
     });
 
     it('should reject in case something unexpected happens when collecting results', async() => {
