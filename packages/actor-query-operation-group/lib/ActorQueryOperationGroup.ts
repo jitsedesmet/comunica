@@ -14,8 +14,9 @@ import type {
 } from '@comunica/types';
 import { Algebra } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
+import { ClosableTransformIterator, CloseOnFirstErrorIterator } from '@comunica/utils-iterator';
 import { getGroupOutputCardinality, getSafeBindings } from '@comunica/utils-query-operation';
-import { ArrayIterator, TransformIterator } from 'asynciterator';
+import { ArrayIterator } from 'asynciterator';
 import { GroupsState } from './GroupsState';
 
 /**
@@ -56,8 +57,8 @@ export class ActorQueryOperationGroup extends ActorQueryOperationTypedMediated<A
 
     const variablesInner = (await output.metadata()).variables.map(v => v.variable);
 
-    // Wrap a new promise inside an iterator that completes when the stream has ended or when an error occurs
-    const bindingsStream = new TransformIterator(() => new Promise<BindingsStream>((resolve, reject) => {
+    // Wrap a new promise inside an iterator that emits the groups once the input has ended
+    const groupedBindingsStream = new ClosableTransformIterator(() => new Promise<BindingsStream>((resolve, reject) => {
       const groups = new GroupsState(
         operation,
         this.mediatorBindingsAggregatorFactory,
@@ -89,11 +90,16 @@ export class ActorQueryOperationGroup extends ActorQueryOperationTypedMediated<A
       output.bindingsStream.on('data', (bindings) => {
         groups.consumeBindings(bindings).catch(reject);
       });
-    }), { autoStart: false });
+    }), {
+      autoStart: false,
+      // Stops evaluating the input once no groups are needed anymore, such as after an error.
+      onClose: () => output.bindingsStream.destroy(),
+    });
 
     return {
       type: 'bindings',
-      bindingsStream,
+      // A TransformIterator whose source rejects emits that error, but never ends.
+      bindingsStream: new CloseOnFirstErrorIterator(groupedBindingsStream),
       // Groups are not emitted in the term order of the input, and aggregates may reuse its variable names
       metadata: async() => {
         const inputMetadata = await output.metadata();
