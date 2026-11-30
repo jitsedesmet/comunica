@@ -406,22 +406,28 @@ describe('ActorQueryOperationOrderBySparqlee', () => {
       ]);
     });
 
-    it('should emit an error on a hard erroring expression', async() => {
+    it.each([
+      [ 'a single expression', () => [ orderB ] ],
+      [ 'multiple expressions', () => [ orderB, orderA ] ],
+    ])('should emit a single error and end on a hard erroring expression for %s', async(_, getExpressions) => {
       // Mock the expression error test so we can force 'a programming error' and test the branch
-
       Object.defineProperty(sparqlee, 'isExpressionError', { writable: true });
-      // eslint-disable-next-line jest/prefer-spy-on
-      (<any>sparqlee).isExpressionError = jest.fn(() => false);
+      const isExpressionError = jest.fn(() => false);
+      (<any>sparqlee).isExpressionError = isExpressionError;
       const op: any = {
-        operation: { type: 'orderby', input: {}, expressions: [ orderB ]},
+        operation: { type: 'orderby', input: {}, expressions: getExpressions() },
         context,
       };
-      const output = <any> await actor.run(op, undefined);
-      await new Promise<void>((resolve) => {
-        output.bindingsStream.on('error', () => resolve());
-        // Sorting only starts once the results are read
-        output.bindingsStream.on('data', () => {});
-      });
+      const { bindingsStream } = getSafeBindings(await actor.run(op, undefined));
+      const onData = jest.fn();
+      const onError = jest.fn();
+      bindingsStream.on('data', onData);
+      bindingsStream.on('error', onError);
+      await new Promise(resolve => bindingsStream.once('end', resolve));
+
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(isExpressionError).toHaveBeenCalledTimes(1);
+      expect(onData).not.toHaveBeenCalled();
     });
   });
 });
