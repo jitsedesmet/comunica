@@ -40,11 +40,13 @@ export {
   TypeURL,
   TypeAlias,
   SparqlOperator,
+  namedOperators,
   type NamedOperator,
   type GeneralOperator,
   type KnownOperator,
   type KnownLiteralTypes,
 } from './util/Consts';
+export { isExpressionDeterministic, nonDeterministicOperators } from './util/Determinism';
 export { isSubTypeOf } from './util/TypeHandling';
 export { uuidv4 } from './util/Uuid';
 export {
