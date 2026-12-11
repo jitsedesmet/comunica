@@ -332,6 +332,18 @@ describe('QuerySourceQpf', () => {
         ]);
       });
 
+      it('should only return quads stored in the default graph if the union default graph is restricted', async() => {
+        ctx = ctx.set(KeysQueryOperation.unionDefaultGraph, true).set(KeysQueryOperation.storedDefaultGraph, true);
+        const output = source.queryBindings(pAllTriple, ctx);
+        const metadataPromise = new Promise(resolve => output.getProperty('metadata', resolve));
+        await expect(output).toEqualBindingsStream([
+          BF.fromRecord({ v1: DF.namedNode('s1'), v2: DF.namedNode('p1'), v3: DF.namedNode('o1') }),
+          BF.fromRecord({ v1: DF.namedNode('s2'), v2: DF.namedNode('p2'), v3: DF.namedNode('o2') }),
+        ]);
+        // The cardinality of all graphs is an upper bound
+        await expect(metadataPromise).resolves.toMatchObject({ cardinality: { type: 'estimate', value: 2 }});
+      });
+
       it('should return no quads for the empty triple pattern without union default graph', async() => {
         await expect(source.queryBindings(pAllTriple, ctx)).toEqualBindingsStream([]);
       });

@@ -1,3 +1,5 @@
+import { KeysQueryOperation } from '@comunica/context-entries';
+import type { IActionContext } from '@comunica/types';
 import type { AlgebraFactory } from '@comunica/utils-algebra';
 import { Algebra, algebraUtils } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
@@ -38,4 +40,16 @@ export function scopeOperationToGraph(
         path,
     },
   });
+}
+
+/**
+ * Determine the context to evaluate operations in that match a graph that a graph variable was bound to.
+ * A graph variable can only be bound to the default graph with a union default graph,
+ * in which case it identifies the quads that are stored in the default graph, and not those of all graphs.
+ * @param context The action context.
+ * @param graph A graph that a graph variable was bound to.
+ * @return The given context, or a context that restricts the default graph to the quads that are stored in it.
+ */
+export function scopeContextToBoundGraph(context: IActionContext, graph: RDF.Term): IActionContext {
+  return graph.termType === 'DefaultGraph' ? context.set(KeysQueryOperation.storedDefaultGraph, true) : context;
 }

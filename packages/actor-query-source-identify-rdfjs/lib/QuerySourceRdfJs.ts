@@ -223,7 +223,7 @@ export class QuerySourceRdfJs implements IQuerySource {
 
     // Check if we're running in union default graph mode
     const unionDefaultGraph = Boolean(context.get(KeysQueryOperation.unionDefaultGraph));
-    const pattern = this.toUnionDefaultGraph(operation, unionDefaultGraph);
+    const pattern = this.toUnionDefaultGraph(operation, context);
 
     // Get bindings directly if the source allows it
     // This will be more efficient, as it avoids the intermediary quads translation and representation.
@@ -319,14 +319,25 @@ export class QuerySourceRdfJs implements IQuerySource {
   }
 
   /**
+   * If patterns over the default graph match the quads of all graphs.
+   * This is the case in union default graph mode,
+   * unless the default graph is restricted to the quads that are stored in it.
+   * @param context The action context.
+   */
+  public static isDefaultGraphUnion(context: IActionContext): boolean {
+    return Boolean(context.get(KeysQueryOperation.unionDefaultGraph)) &&
+      !context.get(KeysQueryOperation.storedDefaultGraph);
+  }
+
+  /**
    * In union default graph mode, the pattern to match for a pattern over the default graph,
    * with a variable graph so that it also matches named graphs.
    * @param operation A quad pattern.
-   * @param unionDefaultGraph If union default graph mode is enabled.
+   * @param context The action context.
    * @return The given pattern, or a new one with a variable graph and the same metadata.
    */
-  protected toUnionDefaultGraph(operation: Algebra.Pattern, unionDefaultGraph: boolean): Algebra.Pattern {
-    if (unionDefaultGraph && operation.graph.termType === 'DefaultGraph') {
+  protected toUnionDefaultGraph(operation: Algebra.Pattern, context: IActionContext): Algebra.Pattern {
+    if (operation.graph.termType === 'DefaultGraph' && QuerySourceRdfJs.isDefaultGraphUnion(context)) {
       const { subject, predicate, object } = operation;
       return Object.assign(
         this.algebraFactory.createPattern(subject, predicate, object, this.dummyDefaultGraph),
@@ -348,7 +359,7 @@ export class QuerySourceRdfJs implements IQuerySource {
 
     // Same graph semantics as queryBindings
     const unionDefaultGraph = Boolean(context.get(KeysQueryOperation.unionDefaultGraph));
-    const graph = operation.graph.termType === 'DefaultGraph' && unionDefaultGraph ?
+    const graph = operation.graph.termType === 'DefaultGraph' && QuerySourceRdfJs.isDefaultGraphUnion(context) ?
       this.dummyDefaultGraph :
       operation.graph;
     let bindings = this.source.getBindings(
@@ -518,7 +529,7 @@ export class QuerySourceRdfJs implements IQuerySource {
     const quotedTripleFiltering = Boolean('features' in this.source && this.source.features?.quotedTripleFiltering);
 
     // Check if we're running in union default graph mode
-    operation = this.toUnionDefaultGraph(operation, Boolean(context.get(KeysQueryOperation.unionDefaultGraph)));
+    operation = this.toUnionDefaultGraph(operation, context);
 
     let cardinality: number;
     if ('countQuads' in this.source && this.source.countQuads) {

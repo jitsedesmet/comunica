@@ -21,6 +21,7 @@ import {
   getSourceSelectorShape,
   groupRepeatedSubOperations,
   materializeTerm,
+  scopeContextToBoundGraph,
   scopeOperationToGraph,
 } from '@comunica/utils-query-operation';
 import { MultiTransformIterator, TransformIterator } from 'asynciterator';
@@ -45,6 +46,10 @@ export class ActorQueryOperationGraph extends ActorQueryOperationTypedMediated<A
     const algebraFactory = new AlgebraFactory(dataFactory);
     const { input, name } = operation;
 
+    // With a union default graph, a graph variable is also bound to the default graph,
+    // just like in quad patterns with a graph variable.
+    const unionDefaultGraph = Boolean(context.get(KeysQueryOperation.unionDefaultGraph));
+
     // The evaluations of the input are grouped in the physical query plan, as there is one for every matching graph.
     const matchingGraphs = getSafeBindings(await this.mediatorQueryOperation.mediate({
       operation: await ActorQueryOperationGraph.createMatchingGraphsOperation(operation, context, algebraFactory),
@@ -52,17 +57,22 @@ export class ActorQueryOperationGraph extends ActorQueryOperationTypedMediated<A
     }));
     const inputContext = groupRepeatedSubOperations(context, 'graphs', this.name);
 
-    // With a union default graph, quad patterns with a graph variable also match the default graph.
-    const namedGraphs = matchingGraphs.bindingsStream
-      .filter(graphBindings => materializeTerm(name, graphBindings).termType !== 'DefaultGraph');
+    // Sources that list their graphs also list the default graph, which only matches with a union default graph.
+    const graphs = unionDefaultGraph ?
+      matchingGraphs.bindingsStream :
+      matchingGraphs.bindingsStream
+        .filter(graphBindings => materializeTerm(name, graphBindings).termType !== 'DefaultGraph');
 
     // The input is evaluated lazily for every matching graph, in the order in which these graphs are discovered.
-    const bindingsStream: BindingsStream = new MultiTransformIterator(namedGraphs, {
+    const bindingsStream: BindingsStream = new MultiTransformIterator(graphs, {
       autoStart: false,
       multiTransform: (graphBindings: Bindings) => new TransformIterator(async() => {
+        const graph = materializeTerm(name, graphBindings);
+        // In union default graph mode, patterns over the default graph match all graphs,
+        // so the default graph as a matching graph is restricted to the quads that are stored in it.
         const output = getSafeBindings(await this.mediatorQueryOperation.mediate({
-          operation: scopeOperationToGraph(input, materializeTerm(name, graphBindings), algebraFactory),
-          context: inputContext,
+          operation: scopeOperationToGraph(input, graph, algebraFactory),
+          context: scopeContextToBoundGraph(inputContext, graph),
         }));
         // Solutions in which the input bound the graph variable to another term are not compatible.
         return output.bindingsStream.map(bindings => bindings.merge(graphBindings) ?? null);
@@ -70,7 +80,7 @@ export class ActorQueryOperationGraph extends ActorQueryOperationTypedMediated<A
     });
 
     // The solutions are not known upfront, so their metadata is estimated by the input
-    // over all named graphs at once for a graph variable, or over the named graph for an IRI.
+    // over all matching graphs at once for a graph variable, or over the named graph for an IRI.
     const metadata = async(): Promise<MetadataBindings> => {
       const estimationGraph = name.termType === 'Variable' ? dataFactory.variable('__g') : name;
       const inputEstimate = getSafeBindings(await this.mediatorQueryOperation.mediate({

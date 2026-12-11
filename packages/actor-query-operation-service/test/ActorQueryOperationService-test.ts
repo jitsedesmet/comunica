@@ -173,6 +173,16 @@ describe('ActorQueryOperationService', () => {
       expect(getOperationSource(mediatorQueryOperation.mediate.mock.calls[0][0].operation)).toBe(querySource);
     });
 
+    it('should not restrict the default graph of the target to that of a surrounding GRAPH operation', async() => {
+      const op: any = {
+        operation: AF.createService(pattern(), endpoint),
+        context: context().set(KeysQueryOperation.storedDefaultGraph, true),
+      };
+      await createActor().run(op, undefined);
+      const delegatedContext: IActionContext = mediatorQueryOperation.mediate.mock.calls[0][0].context;
+      expect(delegatedContext.has(KeysQueryOperation.storedDefaultGraph)).toBe(false);
+    });
+
     it('should force a sparql endpoint if configured', async() => {
       const op: any = { operation: AF.createService(pattern(), endpoint), context: context() };
       await createActor(true).run(op, undefined);

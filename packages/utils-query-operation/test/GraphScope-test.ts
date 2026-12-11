@@ -1,6 +1,8 @@
+import { KeysQueryOperation } from '@comunica/context-entries';
+import { ActionContext } from '@comunica/core';
 import { AlgebraFactory } from '@comunica/utils-algebra';
 import { DataFactory } from 'rdf-data-factory';
-import { scopeOperationToGraph } from '../lib/GraphScope';
+import { scopeContextToBoundGraph, scopeOperationToGraph } from '../lib/GraphScope';
 
 const DF = new DataFactory();
 const AF = new AlgebraFactory(DF);
@@ -46,5 +48,19 @@ describe('scopeOperationToGraph', () => {
       AF.createService(AF.createPattern(s, p, o), otherGraph),
     ]);
     expect(scopeOperationToGraph(operation, graph, AF)).toEqual(operation);
+  });
+});
+
+describe('scopeContextToBoundGraph', () => {
+  const context = new ActionContext({ a: 'b' });
+
+  it('should restrict the default graph to the quads that are stored in it', () => {
+    expect(scopeContextToBoundGraph(context, DF.defaultGraph()))
+      .toEqual(context.set(KeysQueryOperation.storedDefaultGraph, true));
+  });
+
+  it('should not modify the context for other graphs', () => {
+    expect(scopeContextToBoundGraph(context, DF.namedNode('ex:g'))).toBe(context);
+    expect(scopeContextToBoundGraph(context, DF.variable('g'))).toBe(context);
   });
 });

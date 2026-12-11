@@ -3446,12 +3446,78 @@ WHERE { }
           .toEqual([{ g: 'ex:g1', p: 'ex:p' }, { g: 'ex:g2', p: 'ex:p' }]);
       });
 
-      it('should not evaluate over the default graph if it is the union of all graphs', async() => {
-        const bindingsStream = await engine.queryBindings(
-          `SELECT ?s { GRAPH ?g { ?s ?p ?o FILTER(!BOUND(?g)) } }`,
-          { sources: [ store ], unionDefaultGraph: true },
-        );
-        await expect(bindingsStream.toArray()).resolves.toHaveLength(3);
+      describe('with a union default graph', () => {
+        async function queryUnion(queryString: string, sources: any[] = [ store ]): Promise<Record<string, string>[]> {
+          const bindingsStream = await engine
+            .queryBindings(`PREFIX ex: <ex:> ${queryString}`, { sources, unionDefaultGraph: true });
+          const bindings = await bindingsStream.toArray();
+          return bindings
+            .map(binding => Object.fromEntries([ ...binding ]
+              .map(([ variable, term ]) => [ variable.value, term.equals(DF.defaultGraph()) ? 'DEFAULT' : term.value ])
+              .sort(([ left ], [ right ]) => left.localeCompare(right))))
+            .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)));
+        }
+
+        it('should bind the graph variable to the default graph', async() => {
+          const expected = [
+            { g: 'DEFAULT', s: 'ex:s0' },
+            { g: 'ex:g1', s: 'ex:s1' },
+            { g: 'ex:g1', s: 'ex:s2' },
+            { g: 'ex:g2', s: 'ex:s3' },
+          ];
+          // Pushed into the quad pattern
+          await expect(queryUnion(`SELECT ?g ?s { GRAPH ?g { ?s ?p ?o } }`)).resolves.toEqual(expected);
+          // Evaluated per graph
+          await expect(queryUnion(`SELECT ?g ?s { GRAPH ?g { ?s ?p ?o FILTER(!BOUND(?g)) } }`)).resolves
+            .toEqual(expected);
+          await expect(queryUnion(`SELECT ?g ?s { GRAPH ?g { ?s ?p ?o FILTER(!BOUND(?g)) } }`, [ new Store(store.getQuads()) ]))
+            .resolves.toEqual(expected);
+        });
+
+        it('should only evaluate over the quads that are stored in the default graph', async() => {
+          const expected = [{ c: '1', g: 'DEFAULT' }, { c: '1', g: 'ex:g2' }, { c: '2', g: 'ex:g1' }];
+          await expect(queryUnion(`SELECT ?g ?c { GRAPH ?g { SELECT (COUNT(*) AS ?c) { ?s ?p ?o } } }`)).resolves
+            .toEqual(expected);
+          await expect(queryUnion(
+            `SELECT ?g ?c { GRAPH ?g { SELECT (COUNT(*) AS ?c) { ?s ?p ?o } } }`,
+            [ new Store(store.getQuads()) ],
+          )).resolves.toEqual(expected);
+          await expect(queryUnion(`SELECT ?g ?c { GRAPH ?g { SELECT (COUNT(*) AS ?c) { ?s ex:p* ?o } } }`)).resolves
+            .toEqual([{ c: '3', g: 'DEFAULT' }, { c: '3', g: 'ex:g2' }, { c: '6', g: 'ex:g1' }]);
+        });
+
+        it('should not have a solution for a default graph without quads', async() => {
+          store.removeQuad(quadIn(DF.defaultGraph(), 'ex:s0', 'ex:o0'));
+          await expect(queryUnion(`SELECT ?g ?c { GRAPH ?g { SELECT (COUNT(*) AS ?c) { ?s ?p ?o } } }`)).resolves
+            .toEqual([{ c: '1', g: 'ex:g2' }, { c: '2', g: 'ex:g1' }]);
+        });
+
+        it('should still evaluate over all graphs outside of GRAPH', async() => {
+          await expect(queryUnion(`SELECT (COUNT(*) AS ?c) { ?s ?p ?o }`)).resolves.toEqual([{ c: '4' }]);
+          await expect(queryUnion(`SELECT ?g ?c ?d {
+            GRAPH ?g { SELECT (COUNT(*) AS ?c) { ?s ?p ?o } }
+            { SELECT (COUNT(*) AS ?d) { ?s ?p ?o } }
+          }`)).resolves.toEqual([
+            { c: '1', d: '4', g: 'DEFAULT' },
+            { c: '1', d: '4', g: 'ex:g2' },
+            { c: '2', d: '4', g: 'ex:g1' },
+          ]);
+        });
+
+        it('should bind the graph variable of a nested GRAPH to the default graph', async() => {
+          // The nested GRAPH is pushed into its quad pattern
+          await expect(queryUnion(`SELECT ?g ?c {
+            GRAPH ?g { SELECT (COUNT(*) AS ?c) { ?s ?p ?o GRAPH ?h { ?a ?b ?c } } }
+          }`)).resolves.toEqual([{ c: '4', g: 'DEFAULT' }, { c: '4', g: 'ex:g2' }, { c: '8', g: 'ex:g1' }]);
+          // The nested GRAPH is evaluated per graph
+          await expect(queryUnion(`SELECT ?g ?h ?c {
+            GRAPH ?g { ?s ?p ex:o0 GRAPH ?h { SELECT (COUNT(*) AS ?c) { ?a ?b ?c } } }
+          }`)).resolves.toEqual([
+            { c: '1', g: 'DEFAULT', h: 'DEFAULT' },
+            { c: '1', g: 'DEFAULT', h: 'ex:g2' },
+            { c: '2', g: 'DEFAULT', h: 'ex:g1' },
+          ]);
+        });
       });
 
       it('should evaluate over the default graph if it is the union of all graphs', async() => {

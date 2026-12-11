@@ -141,6 +141,20 @@ describe('ActorQueryOperationGraph', () => {
       ]);
     });
 
+    it('should evaluate the input over the quads stored in the default graph with a union default graph', async() => {
+      context = context.set(KeysQueryOperation.unionDefaultGraph, true);
+      matchingGraphs = [ BF.bindings([[ g, DF.defaultGraph() ]]), BF.bindings([[ g, graph2 ]]) ];
+      await expect((await run(g)).bindingsStream).toEqualBindingsStream([
+        BF.bindings([[ s, DF.literal('s in ') ], [ g, DF.defaultGraph() ]]),
+        BF.bindings([[ s, DF.literal('s in ex:g2') ], [ g, graph2 ]]),
+      ]);
+      expect(mediatorQueryOperation.mediate.mock.calls.map(([ action ]: any) => action)).toEqual([
+        { operation: AF.createDistinct(AF.createProject(assignOperationSource(quadsIn(g), source), [ g ])), context },
+        { operation: input, context: context.set(KeysQueryOperation.storedDefaultGraph, true) },
+        { operation: inputIn(graph2), context },
+      ]);
+    });
+
     it('should emit errors of the input', async() => {
       const result = await run(g);
       mediatorQueryOperation.mediate.mockRejectedValue(new Error('input failure'));

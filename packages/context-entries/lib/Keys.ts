@@ -453,6 +453,14 @@ export const KeysQueryOperation = {
    */
   unionDefaultGraph: new ActionContextKey<boolean>('@comunica/bus-query-operation:unionDefaultGraph'),
   /**
+   * If operations over the default graph only match the quads that are stored in the default graph itself,
+   * even if `unionDefaultGraph` is enabled.
+   * This is set while the input of a GRAPH operation is evaluated over the default graph,
+   * which is one of the graphs that a graph variable is bound to if `unionDefaultGraph` is enabled.
+   * It does not change which graphs a graph variable is bound to.
+   */
+  storedDefaultGraph: new ActionContextKey<boolean>('@comunica/bus-query-operation:storedDefaultGraph'),
+  /**
    * The sources to query over.
    */
   querySources: new ActionContextKey<IQuerySourceWrapper[]>('@comunica/bus-query-operation:querySources'),

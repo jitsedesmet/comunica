@@ -158,7 +158,7 @@ export class QuerySourceQpf implements IQuerySource {
     const unionDefaultGraph = Boolean(context.get(KeysQueryOperation.unionDefaultGraph));
 
     // Create an async iterator from the matched quad stream
-    const it = this.match(
+    let it = this.match(
       operation.subject,
       operation.predicate,
       operation.object,
@@ -167,6 +167,19 @@ export class QuerySourceQpf implements IQuerySource {
       context,
       options,
     );
+
+    // If the default graph is restricted to the quads that are stored in it, drop the quads of the other graphs
+    // that the union default graph consists of. A declared default graph is matched by itself in any case.
+    if (unionDefaultGraph && !this.defaultGraph && operation.graph.termType === 'DefaultGraph' &&
+      context.get(KeysQueryOperation.storedDefaultGraph)) {
+      const quads = it;
+      it = quads.filter(quad => quad.graph.termType === 'DefaultGraph');
+      // The cardinality of all graphs is an upper bound
+      quads.getProperty('metadata', (metadata: Record<string, any>) => it.setProperty('metadata', {
+        ...metadata,
+        cardinality: { ...metadata.cardinality, type: 'estimate' },
+      }));
+    }
 
     return quadsToBindings(it, operation, this.dataFactory, this.bindingsFactory, unionDefaultGraph);
   }

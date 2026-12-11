@@ -66,7 +66,8 @@ export class ActorQueryOperationService extends ActorQueryOperationTypedMediated
       const querySource = await this.identifyTarget(operation, operation.name, context);
       const output = getSafeBindings(await this.mediatorQueryOperation.mediate({
         operation: await this.assignSource(operation.input, querySource, context),
-        context,
+        // A SERVICE clause is outside the scope of the graph of a surrounding GRAPH operation.
+        context: context.delete(KeysQueryOperation.storedDefaultGraph),
       }));
       // Force resolution of the metadata, so that connection errors surface here instead of on the stream.
       await output.metadata();
