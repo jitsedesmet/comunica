@@ -16,6 +16,7 @@ import { Algebra, algebraUtils, inScopeVariables } from '@comunica/utils-algebra
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
 import { MetadataValidationState } from '@comunica/utils-metadata';
 import {
+  assignOperationDatasetSources,
   assignOperationSource,
   doesShapeAcceptOperationInContext,
   getSafeBindings,
@@ -65,7 +66,8 @@ export class ActorQueryOperationService extends ActorQueryOperationTypedMediated
       const querySource = await this.identifyTarget(operation, operation.name, context);
       const output = getSafeBindings(await this.mediatorQueryOperation.mediate({
         operation: await this.assignSource(operation.input, querySource, context),
-        context,
+        // A SERVICE clause is outside the scope of the graph of a surrounding GRAPH operation.
+        context: context.delete(KeysQueryOperation.storedDefaultGraph),
       }));
       // Force resolution of the metadata, so that connection errors surface here instead of on the stream.
       await output.metadata();
@@ -137,6 +139,8 @@ export class ActorQueryOperationService extends ActorQueryOperationTypedMediated
       [Algebra.Types.PATTERN]: leafHandler,
       [Algebra.Types.LINK]: leafHandler,
       [Algebra.Types.NPS]: leafHandler,
+      // The named graphs of a GRAPH operation within a SERVICE clause are those of its target.
+      [Algebra.Types.GRAPH]: { transform: graphOp => assignOperationDatasetSources(graphOp, [ querySource ]) },
     });
   }
 

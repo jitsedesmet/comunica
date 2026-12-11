@@ -4,7 +4,7 @@ import { ActionContext, Bus } from '@comunica/core';
 import type { IActionContext, IQuerySourceWrapper } from '@comunica/types';
 import { Algebra, AlgebraFactory } from '@comunica/utils-algebra';
 import { BindingsFactory } from '@comunica/utils-bindings-factory';
-import { getOperationSource, getSafeBindings } from '@comunica/utils-query-operation';
+import { getOperationDatasetSources, getOperationSource, getSafeBindings } from '@comunica/utils-query-operation';
 import { ArrayIterator } from 'asynciterator';
 import { DataFactory } from 'rdf-data-factory';
 import { ActorQueryOperationService } from '../lib/ActorQueryOperationService';
@@ -173,6 +173,16 @@ describe('ActorQueryOperationService', () => {
       expect(getOperationSource(mediatorQueryOperation.mediate.mock.calls[0][0].operation)).toBe(querySource);
     });
 
+    it('should not restrict the default graph of the target to that of a surrounding GRAPH operation', async() => {
+      const op: any = {
+        operation: AF.createService(pattern(), endpoint),
+        context: context().set(KeysQueryOperation.storedDefaultGraph, true),
+      };
+      await createActor().run(op, undefined);
+      const delegatedContext: IActionContext = mediatorQueryOperation.mediate.mock.calls[0][0].context;
+      expect(delegatedContext.has(KeysQueryOperation.storedDefaultGraph)).toBe(false);
+    });
+
     it('should force a sparql endpoint if configured', async() => {
       const op: any = { operation: AF.createService(pattern(), endpoint), context: context() };
       await createActor(true).run(op, undefined);
@@ -255,6 +265,15 @@ describe('ActorQueryOperationService', () => {
       expect(getOperationSource(operated)).toBeUndefined();
       expect(getOperationSource(operated.input[0])).toBe(querySource);
       expect(getOperationSource(operated.input[1])).toBe(querySource);
+    });
+
+    it('should attach the target as dataset source of graph operations it does not accept', async() => {
+      wildcardShape = false;
+      const graph = AF.createGraph(pattern(), DF.variable('g'));
+      await createActor().run({ operation: AF.createService(graph, endpoint), context: context() }, undefined);
+      const operated = mediatorQueryOperation.mediate.mock.calls[0][0].operation;
+      expect(getOperationDatasetSources(operated)).toEqual([ querySource ]);
+      expect(getOperationSource(operated.input)).toBe(querySource);
     });
 
     it('should only annotate leaves if the whole operation has an extension function', async() => {

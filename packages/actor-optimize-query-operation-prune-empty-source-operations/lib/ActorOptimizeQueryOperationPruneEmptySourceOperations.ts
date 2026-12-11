@@ -15,7 +15,12 @@ import type {
   QueryResultCardinality,
 } from '@comunica/types';
 import { Algebra, AlgebraFactory, algebraUtils, isKnownOperation, isKnownSubType } from '@comunica/utils-algebra';
-import { doesShapeAcceptOperationInContext, getOperationSource } from '@comunica/utils-query-operation';
+import {
+  doesShapeAcceptOperationInContext,
+  getOperationSource,
+  scopeOperationToGraph,
+} from '@comunica/utils-query-operation';
+import type * as RDF from '@rdfjs/types';
 
 /**
  * A comunica Prune Empty Source Operations Optimize Query Operation Actor.
@@ -43,16 +48,19 @@ export class ActorOptimizeQueryOperationPruneEmptySourceOperations extends Actor
 
     let operation = action.operation;
 
-    // Collect all operations with source types
+    // Collect all operations with source types, with the graph that they are matched against
     // Only consider unions of patterns or alts of links, since these are created during exhaustive source assignment.
-    const collectedOperations: (Algebra.Pattern | Algebra.Link)[] = [];
+    const collectedOperations = new Map<Algebra.Pattern | Algebra.Link, RDF.Term>();
+    const graphs: RDF.Term[] = [ dataFactory.defaultGraph() ];
+    const collect = (inputs: Algebra.Operation[], inputType: (Algebra.Pattern | Algebra.Link)['type']): void =>
+      this.collectMultiOperationInputs(inputs, graphs.at(-1)!, collectedOperations, inputType);
     algebraUtils.visitOperation(operation, {
       [Algebra.Types.UNION]: { preVisitor: (subOperation) => {
-        this.collectMultiOperationInputs(subOperation.input, collectedOperations, Algebra.Types.PATTERN);
+        collect(subOperation.input, Algebra.Types.PATTERN);
         return {};
       } },
       [Algebra.Types.ALT]: { preVisitor: (subOperation) => {
-        this.collectMultiOperationInputs(subOperation.input, collectedOperations, Algebra.Types.LINK);
+        collect(subOperation.input, Algebra.Types.LINK);
         return { continue: false };
       } },
       [Algebra.Types.SERVICE]: { preVisitor: () => ({ continue: false }) },
@@ -64,14 +72,26 @@ export class ActorOptimizeQueryOperationPruneEmptySourceOperations extends Actor
       // Their graphs are only rewritten when the FROM operation is executed,
       // so emptiness checks against the source would be done on the wrong graphs here.
       [Algebra.Types.FROM]: { preVisitor: () => ({ continue: false }) },
+      // Operations within GRAPH are matched against its named graph, or against any named graph for a variable.
+      // An operation without results in any named graph has no results in each of them.
+      [Algebra.Types.GRAPH]: {
+        preVisitor: (graphOperation) => {
+          graphs.push(graphOperation.name.termType === 'Variable' ?
+            dataFactory.variable('__comunica:graph') :
+            graphOperation.name);
+          return {};
+        },
+        visitor: () => graphs.pop(),
+      },
     });
 
     // Determine in an async manner whether or not these sources return non-empty results
     const emptyOperations: Set<Algebra.Operation> = new Set();
-    await Promise.all(collectedOperations.map(async(collectedOperation) => {
+    await Promise.all([ ...collectedOperations ].map(async([ collectedOperation, graph ]) => {
       const checkOperation = collectedOperation.type === Algebra.Types.LINK ?
-        algebraFactory.createPattern(dataFactory.variable('s'), collectedOperation.iri, dataFactory.variable('o')) :
-        collectedOperation;
+        algebraFactory
+          .createPattern(dataFactory.variable('s'), collectedOperation.iri, dataFactory.variable('o'), graph) :
+        scopeOperationToGraph(collectedOperation, graph, algebraFactory);
       if (!await this.hasSourceResults(
         algebraFactory,
         getOperationSource(collectedOperation)!,
@@ -180,12 +200,13 @@ export class ActorOptimizeQueryOperationPruneEmptySourceOperations extends Actor
 
   protected collectMultiOperationInputs(
     inputs: Algebra.Operation[],
-    collectedOperations: (Algebra.Pattern | Algebra.Link)[],
+    graph: RDF.Term,
+    collectedOperations: Map<Algebra.Pattern | Algebra.Link, RDF.Term>,
     inputType: (Algebra.Pattern | Algebra.Link)['type'],
   ): void {
     for (const input of inputs) {
       if (getOperationSource(input) && isKnownOperation(input, inputType)) {
-        collectedOperations.push(input);
+        collectedOperations.set(input, graph);
       }
     }
   }

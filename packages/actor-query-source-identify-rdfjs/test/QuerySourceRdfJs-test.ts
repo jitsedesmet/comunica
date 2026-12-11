@@ -568,6 +568,36 @@ describe('QuerySourceRdfJs', () => {
       expect(pattern.graph).toEqual(DF.defaultGraph());
     });
 
+    it('should only return triples that are stored in the default graph with union default graph', async() => {
+      ctx = ctx.set(KeysQueryOperation.unionDefaultGraph, true).set(KeysQueryOperation.storedDefaultGraph, true);
+      store.addQuad(DF.quad(DF.namedNode('s1'), DF.namedNode('p'), DF.namedNode('o1'), DF.namedNode('g1')));
+      store.addQuad(DF.quad(DF.namedNode('s2'), DF.namedNode('p'), DF.namedNode('o2')));
+
+      for (const matchBindings of [ true, false ]) {
+        if (!matchBindings) {
+          (<any> store).matchBindings = undefined;
+        }
+        const data = source.queryBindings(AF.createPattern(DF.variable('s'), DF.namedNode('p'), DF.variable('o')), ctx);
+        await expect(data).toEqualBindingsStream([
+          BF.fromRecord({ s: DF.namedNode('s2'), o: DF.namedNode('o2') }),
+        ]);
+        await expect(new Promise(resolve => data.getProperty('metadata', resolve))).resolves
+          .toMatchObject({ cardinality: { type: 'exact', value: 1 }});
+
+        // Graph variables are still bound to the default graph
+        const quads = source.queryBindings(
+          AF.createPattern(DF.variable('s'), DF.namedNode('p'), DF.variable('o'), DF.variable('g')),
+          ctx,
+        );
+        await expect(quads).toEqualBindingsStream([
+          BF.fromRecord({ s: DF.namedNode('s1'), o: DF.namedNode('o1'), g: DF.namedNode('g1') }),
+          BF.fromRecord({ s: DF.namedNode('s2'), o: DF.namedNode('o2'), g: DF.defaultGraph() }),
+        ]);
+        await expect(new Promise(resolve => quads.getProperty('metadata', resolve))).resolves
+          .toMatchObject({ cardinality: { type: 'exact', value: 2 }});
+      }
+    });
+
     it('should keep the metadata of the pattern with union default graph', async() => {
       ctx = ctx.set(KeysQueryOperation.unionDefaultGraph, true);
       const setMetadata = jest.spyOn(<any> source, 'setMetadata');
@@ -1277,6 +1307,20 @@ describe('QuerySourceRdfJs', () => {
         BF.bindings([[ DF.variable('o'), DF.namedNode('o1') ]]),
         BF.bindings([[ DF.variable('o'), DF.namedNode('o2') ]]),
       ]);
+    });
+
+    it('should only return the bindings that are stored in the default graph if it is restricted to those', () => {
+      ctx = ctx.set(KeysQueryOperation.unionDefaultGraph, true).set(KeysQueryOperation.storedDefaultGraph, true);
+      expect(source.queryBindingsSynchronous(
+        AF.createPattern(DF.namedNode('s1'), DF.namedNode('p'), DF.variable('o')),
+        ctx,
+      )).toEqualBindingsArray([
+        BF.bindings([[ DF.variable('o'), DF.namedNode('o1') ]]),
+      ]);
+      expect(source.queryBindingsSynchronous(
+        AF.createPattern(DF.namedNode('s1'), DF.namedNode('p'), DF.variable('o'), DF.variable('g')),
+        ctx,
+      )).toHaveLength(2);
     });
 
     it('should only bind graph variables to named graphs', () => {
