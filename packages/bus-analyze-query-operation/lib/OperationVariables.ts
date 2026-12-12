@@ -2,7 +2,7 @@ import type { IActionContext, IQueryOperationResult, MetadataVariable } from '@c
 import type { Algebra } from '@comunica/utils-algebra';
 import { transformer } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
-import { analyzeQueryOperation, KEY_CONTEXT_ANALYSIS_MEDIATOR } from './AnalyzeQueryOperation';
+import { analyzeQueryOperationInContext, KEY_CONTEXT_ANALYSIS_MEDIATOR } from './AnalyzeQueryOperation';
 import type { IQueryOperationProperty } from './QueryOperationProperty';
 
 /**
@@ -60,17 +60,19 @@ export function tightenOutputVariables(
   operation: Algebra.Operation,
   context: IActionContext,
 ): void {
-  const mediator = context.get(KEY_CONTEXT_ANALYSIS_MEDIATOR);
-  if (output.type !== 'bindings' || !mediator) {
+  if (output.type !== 'bindings' || !context.has(KEY_CONTEXT_ANALYSIS_MEDIATOR)) {
     return;
   }
   const metadata = output.metadata;
   output.metadata = async() => {
     const [ bindingsMetadata, analyzedVariables ] = await Promise.all([
       metadata(),
-      analyzeQueryOperation(mediator, PROPERTY_VARIABLES, operation, context),
+      analyzeQueryOperationInContext(PROPERTY_VARIABLES, operation, context)!,
     ]);
-    return { ...bindingsMetadata, variables: tightenVariables(bindingsMetadata.variables, analyzedVariables) };
+    const variables = tightenVariables(bindingsMetadata.variables, analyzedVariables);
+    return variables.some((variable, index) => variable !== bindingsMetadata.variables[index]) ?
+        { ...bindingsMetadata, variables } :
+      bindingsMetadata;
   };
 }
 

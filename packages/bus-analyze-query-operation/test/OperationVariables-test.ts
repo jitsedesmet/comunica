@@ -89,6 +89,16 @@ describe('OperationVariables', () => {
         .toEqual({ cardinality: 1, variables: [ variable('s', false), variable('o', true) ]});
     });
 
+    it('should keep the metadata object if no variable is tightened', async() => {
+      const bindingsMetadata = { cardinality: 1, variables: [ variable('s', false) ]};
+      const output = <IQueryOperationResultBindings> <unknown> {
+        type: 'bindings',
+        metadata: async() => bindingsMetadata,
+      };
+      tightenOutputVariables(output, operation, withAnalysisMediator(new ActionContext(), mediator));
+      await expect(output.metadata()).resolves.toBe(bindingsMetadata);
+    });
+
     it('should keep the metadata without a mediator in the context', () => {
       const output = bindingsOutput();
       const metadata = output.metadata;
