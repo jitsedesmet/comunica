@@ -21,12 +21,45 @@ export const KEY_CONTEXT_ANALYSIS_CACHE = new ActionContextKey<
 >('@comunica/bus-analyze-query-operation:cache');
 
 /**
+ * The mediator over the analyze query operation bus, for analyzing operations from actors that are not given one.
+ */
+export const KEY_CONTEXT_ANALYSIS_MEDIATOR = new ActionContextKey<MediatorAnalyzeQueryOperation>(
+  '@comunica/bus-analyze-query-operation:mediator',
+);
+
+/**
  * Gives the context a cache of property values, to share among all operations of a query, if it has none yet.
  * @param context The action context.
  * @return The context with a cache.
  */
 export function withAnalysisCache(context: IActionContext): IActionContext {
   return context.has(KEY_CONTEXT_ANALYSIS_CACHE) ? context : context.set(KEY_CONTEXT_ANALYSIS_CACHE, new Map());
+}
+
+/**
+ * Lets actors analyze operations through the context, with a cache shared among all operations of a query.
+ * @param context The action context.
+ * @param mediator The mediator over the analyze query operation bus.
+ * @return The context with the mediator and a cache.
+ */
+export function withAnalysisMediator(context: IActionContext, mediator: MediatorAnalyzeQueryOperation): IActionContext {
+  return withAnalysisCache(context.set(KEY_CONTEXT_ANALYSIS_MEDIATOR, mediator));
+}
+
+/**
+ * Computes a property of an operation through the mediator in the context, as `analyzeQueryOperation` does.
+ * @param property The property.
+ * @param operation The operation.
+ * @param context The action context.
+ * @return Its value, or undefined if the context has no mediator.
+ */
+export function analyzeQueryOperationInContext<T extends NonNullable<unknown> | null>(
+  property: IQueryOperationProperty<T>,
+  operation: Algebra.Operation,
+  context: IActionContext,
+): Promise<T> | undefined {
+  const mediator = context.get(KEY_CONTEXT_ANALYSIS_MEDIATOR);
+  return mediator && analyzeQueryOperation(mediator, property, operation, context);
 }
 
 /**

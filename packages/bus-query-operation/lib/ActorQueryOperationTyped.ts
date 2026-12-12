@@ -1,3 +1,4 @@
+import { tightenOutputVariables } from '@comunica/bus-analyze-query-operation';
 import { KeysInitQuery, KeysQueryOperation } from '@comunica/context-entries';
 import type { IActorTest, TestResult } from '@comunica/core';
 import { failTest } from '@comunica/core';
@@ -62,6 +63,7 @@ TS = undefined,
     const operation: O = <O> action.operation;
     const subContext = action.context.set(KeysQueryOperation.operation, operation);
     const output: IQueryOperationResult = await this.runOperation(operation, subContext, sideData);
+    tightenOutputVariables(output, operation, action.context);
     if ('metadata' in output) {
       output.metadata = <any>
         cachifyMetadata<IMetadata<RDF.QuadTermName | RDF.Variable>, RDF.QuadTermName | RDF.Variable>(output.metadata);
