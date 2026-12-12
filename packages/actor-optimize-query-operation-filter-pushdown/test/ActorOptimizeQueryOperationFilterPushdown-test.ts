@@ -1,4 +1,5 @@
 import { QuerySourceSparql } from '@comunica/actor-query-source-identify-hypermedia-sparql';
+import { withAnalysisMediator } from '@comunica/bus-analyze-query-operation';
 import { KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext, Bus } from '@comunica/core';
 import type { IQuerySourceWrapper } from '@comunica/types';
@@ -745,7 +746,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           const other = AF.createPattern(DF.variable('a'), DF.variable('b'), DF.variable('v'));
           const join = AF.createJoin([ service, other ]);
           const expression = AF.createTermExpression(DF.variable('v'));
-          expect(filterPushdown(expression, join)).toEqual([ false, AF.createFilter(join, expression) ]);
+          await expect(filterPushdown(expression, join)).resolves.toEqual([ false, AF.createFilter(join, expression) ]);
         });
 
         it('is not pushed down into a union', async() => {
@@ -753,23 +754,24 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           const other = AF.createPattern(DF.variable('a'), DF.variable('b'), DF.variable('v'));
           const union = AF.createUnion([ service, other ]);
           const expression = AF.createTermExpression(DF.variable('v'));
-          expect(filterPushdown(expression, union)).toEqual([ false, AF.createFilter(union, expression) ]);
+          await expect(filterPushdown(expression, union)).resolves
+            .toEqual([ false, AF.createFilter(union, expression) ]);
         });
 
         it('is pushed down when the SERVICE target is an IRI', async() => {
           const service = AF.createService(servicePattern, DF.namedNode('http://example.org/sparql'));
           const join = AF.createJoin([ service ]);
           const expression = AF.createTermExpression(DF.variable('v'));
-          expect(filterPushdown(expression, join)[0]).toBe(true);
+          expect((await filterPushdown(expression, join))[0]).toBe(true);
         });
       });
 
       describe('for an extend operation', () => {
         it('is pushed down when variables do not overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.namedNode('s')),
             AF.createExtend(AF.createBgp([]), DF.variable('v'), AF.createTermExpression(DF.namedNode('o'))),
-          )).toEqual([ true, AF.createExtend(
+          )).resolves.toEqual([ true, AF.createExtend(
             AF.createFilter(AF.createBgp([]), AF.createTermExpression(DF.namedNode('s'))),
             DF.variable('v'),
             AF.createTermExpression(DF.namedNode('o')),
@@ -777,10 +779,10 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is not pushed down when variables overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('v')),
             AF.createExtend(AF.createBgp([]), DF.variable('v'), AF.createTermExpression(DF.namedNode('o'))),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createExtend(
               AF.createBgp([]),
               DF.variable('v'),
@@ -791,39 +793,39 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is replaced with a no-op for FILTER(false)', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.literal('false')),
             AF.createExtend(AF.createBgp([]), DF.variable('v'), AF.createTermExpression(DF.namedNode('o'))),
-          )).toEqual([ true, AF.createUnion([]) ]);
+          )).resolves.toEqual([ true, AF.createUnion([]) ]);
         });
       });
 
       describe('for a filter operation', () => {
         it('is not pushed down when variables do not overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('a')),
             AF.createFilter(AF.createBgp([]), AF.createTermExpression(DF.variable('b'))),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createFilter(AF.createBgp([]), AF.createTermExpression(DF.variable('a'))),
             AF.createTermExpression(DF.variable('b')),
           ) ]);
         });
 
         it('is pushed down without going deeper when variables overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('a')),
             AF.createFilter(
               AF.createBgp([]),
               AF.createOperatorExpression('id', [ AF.createTermExpression(DF.variable('a')) ]),
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createFilter(AF.createBgp([]), AF.createTermExpression(DF.variable('a'))),
             AF.createOperatorExpression('id', [ AF.createTermExpression(DF.variable('a')) ]),
           ) ]);
         });
 
         it('is pushed down deeper when variables overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('a')),
             AF.createFilter(
               AF.createJoin([
@@ -832,7 +834,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
               ]),
               AF.createOperatorExpression('id', [ AF.createTermExpression(DF.variable('a')) ]),
             ),
-          )).toEqual([ true, AF.createFilter(
+          )).resolves.toEqual([ true, AF.createFilter(
             AF.createJoin([
               AF.createFilter(
                 AF.createPattern(DF.variable('a'), DF.variable('a'), DF.variable('a')),
@@ -845,20 +847,20 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is replaced with a no-op  for FILTER(false)', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.literal('false')),
             AF.createFilter(AF.createBgp([]), AF.createTermExpression(DF.variable('b'))),
-          )).toEqual([ true, AF.createUnion([]) ]);
+          )).resolves.toEqual([ true, AF.createUnion([]) ]);
         });
 
         it('is not pushed down for existence expressions', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createExistenceExpression(false, AF.createNop()),
             AF.createJoin([
               AF.createPattern(DF.variable('a'), DF.variable('a'), DF.variable('a')),
               AF.createPattern(DF.variable('b'), DF.variable('b'), DF.variable('b')),
             ]),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createJoin([
               AF.createPattern(DF.variable('a'), DF.variable('a'), DF.variable('a')),
               AF.createPattern(DF.variable('b'), DF.variable('b'), DF.variable('b')),
@@ -884,23 +886,23 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
             DF.variable('label'),
           );
 
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createJoin([ personPattern, labelPattern ]),
-          )).toEqual([ true, AF.createJoin([
+          )).resolves.toEqual([ true, AF.createJoin([
             AF.createFilter(labelPattern, expression),
             personPattern,
           ]) ]);
         });
 
         it('is pushed down for fully-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ true, AF.createJoin([
+          )).resolves.toEqual([ true, AF.createJoin([
             AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createTermExpression(DF.variable('s')),
@@ -913,7 +915,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is not pushed down for partially-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createOperatorExpression('+', [
               AF.createTermExpression(DF.variable('s')),
               AF.createTermExpression(DF.variable('x')),
@@ -922,7 +924,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
@@ -935,23 +937,23 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is replaced with a no-op for FILTER(false)', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.literal('false')),
             AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ true, AF.createUnion([]) ]);
+          )).resolves.toEqual([ true, AF.createUnion([]) ]);
         });
 
         it('is kept for non-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('a')),
             AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.namedNode('p1'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.namedNode('p1'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
@@ -961,7 +963,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is only pushed down into fully-overlapping entries if others overlap partially or not', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createOperatorExpression('+', [
               AF.createTermExpression(DF.variable('s')),
               AF.createTermExpression(DF.variable('x')),
@@ -972,7 +974,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
               AF.createPattern(DF.variable('s'), DF.variable('x'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('a'), DF.variable('b'), DF.namedNode('o1')),
             ]),
-          )).toEqual([ true, AF.createJoin([
+          )).resolves.toEqual([ true, AF.createJoin([
             // Fully overlapping
             AF.createJoin([
               AF.createFilter(
@@ -998,8 +1000,30 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
             AF.createPattern(DF.variable('c'), DF.namedNode('r'), DF.variable('d')),
           );
           const expression = AF.createTermExpression(DF.variable('d'));
-          expect(filterPushdown(expression, AF.createJoin([ pattern, optional ])))
+          await expect(filterPushdown(expression, AF.createJoin([ pattern, optional ]))).resolves
             .toEqual([ true, AF.createJoin([ AF.createFilter(pattern, expression), optional ]) ]);
+        });
+
+        it('is pushed down into entries that the analysis in the context finds to bind the variables', async() => {
+          const pattern = AF.createPattern(DF.variable('x'), DF.namedNode('p'), DF.variable('d'));
+          const branch1 = AF.createPattern(DF.variable('x'), DF.namedNode('q'), DF.variable('d'));
+          const branch2 = AF.createPattern(DF.variable('x'), DF.namedNode('r'), DF.variable('d'));
+          const union = AF.createUnion([ branch1, branch2 ]);
+          const mediator: any = {
+            mediate: async(action: object) =>
+              ({ ...action, value: [{ variable: DF.variable('d'), canBeUndef: false }]}),
+          };
+          const expression = AF.createTermExpression(DF.variable('d'));
+          await expect(actor.filterPushdown(
+            expression,
+            [ DF.variable('d') ],
+            AF.createJoin([ pattern, union ]),
+            AF,
+            withAnalysisMediator(new ActionContext(), mediator),
+          )).resolves.toEqual([ true, AF.createJoin([
+            AF.createFilter(pattern, expression),
+            AF.createUnion([ AF.createFilter(branch1, expression), AF.createFilter(branch2, expression) ]),
+          ]) ]);
         });
 
         it('is kept over the overlapping entries if none binds the variables that other entries bind', async() => {
@@ -1013,7 +1037,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           );
           const pattern = AF.createPattern(DF.variable('y'), DF.namedNode('t'), DF.variable('z'));
           const expression = AF.createTermExpression(DF.variable('d'));
-          expect(filterPushdown(expression, AF.createJoin([ optional1, pattern, optional2 ])))
+          await expect(filterPushdown(expression, AF.createJoin([ optional1, pattern, optional2 ]))).resolves
             .toEqual([ true, AF.createJoin([
               AF.createFilter(AF.createJoin([ optional1, optional2 ], false), expression),
               pattern,
@@ -1021,10 +1045,10 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is not pushed down for for empty joins', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createJoin([]),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createJoin([]),
             AF.createTermExpression(DF.variable('s')),
           ) ]);
@@ -1039,7 +1063,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
             AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
             AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
           ]);
-          expect(filterPushdown(expression, join)).toEqual([ false, AF.createFilter(join, expression) ]);
+          await expect(filterPushdown(expression, join)).resolves.toEqual([ false, AF.createFilter(join, expression) ]);
         });
 
         it('is not pushed down for named expressions without arguments', async() => {
@@ -1048,36 +1072,36 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
             AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
             AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
           ]);
-          expect(filterPushdown(expression, join)).toEqual([ false, AF.createFilter(join, expression) ]);
+          await expect(filterPushdown(expression, join)).resolves.toEqual([ false, AF.createFilter(join, expression) ]);
         });
       });
 
       describe('for a nop operation', () => {
         it('is kept for expressions with variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createNop(),
-          )).toEqual([ false, AF.createFilter(AF.createNop(), AF.createTermExpression(DF.variable('s'))) ]);
+          )).resolves.toEqual([ false, AF.createFilter(AF.createNop(), AF.createTermExpression(DF.variable('s'))) ]);
         });
 
         it('is kept for expressions without variables', async() => {
           const expression = AF.createNamedExpression(DF.namedNode('http://example.org/function'), []);
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createNop(),
-          )).toEqual([ false, AF.createFilter(AF.createNop(), expression) ]);
+          )).resolves.toEqual([ false, AF.createFilter(AF.createNop(), expression) ]);
         });
       });
 
       describe('for a project operation', () => {
         it('is pushed down when variables overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createProject(
               AF.createBgp([]),
               [ DF.variable('s'), DF.variable('p') ],
             ),
-          )).toEqual([ true, AF.createProject(
+          )).resolves.toEqual([ true, AF.createProject(
             AF.createFilter(
               AF.createBgp([]),
               AF.createTermExpression(DF.variable('s')),
@@ -1087,23 +1111,23 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is replaced with a no-op for FILTER(false)', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.literal('false')),
             AF.createProject(
               AF.createBgp([]),
               [ DF.variable('s'), DF.variable('p') ],
             ),
-          )).toEqual([ true, AF.createUnion([]) ]);
+          )).resolves.toEqual([ true, AF.createUnion([]) ]);
         });
 
         it('is kept when variables do not overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createProject(
               AF.createBgp([]),
               [ DF.variable('a') ],
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createProject(
               AF.createBgp([]),
               [ DF.variable('a') ],
@@ -1118,18 +1142,19 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
             AF.createTermExpression(DF.variable('a')),
           ]);
           const project = AF.createProject(AF.createBgp([]), [ DF.variable('a') ]);
-          expect(filterPushdown(expression, project)).toEqual([ false, AF.createFilter(project, expression) ]);
+          await expect(filterPushdown(expression, project)).resolves
+            .toEqual([ false, AF.createFilter(project, expression) ]);
         });
 
         it('is pushed down for expressions without variables', async() => {
           const expression = AF.createNamedExpression(DF.namedNode('http://example.org/function'), []);
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createProject(
               AF.createBgp([]),
               [ DF.variable('a') ],
             ),
-          )).toEqual([ true, AF.createProject(
+          )).resolves.toEqual([ true, AF.createProject(
             AF.createFilter(AF.createBgp([]), expression),
             [ DF.variable('a') ],
           ) ]);
@@ -1139,13 +1164,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           const expression = AF.createNamedExpression(DF.namedNode('http://example.org/function'), [
             AF.createTermExpression(DF.variable('a')),
           ]);
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createProject(
               AF.createBgp([]),
               [ DF.variable('a') ],
             ),
-          )).toEqual([ true, AF.createProject(
+          )).resolves.toEqual([ true, AF.createProject(
             AF.createFilter(AF.createBgp([]), expression),
             [ DF.variable('a') ],
           ) ]);
@@ -1155,26 +1180,26 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
       describe('for a union operation', () => {
         it('is pushed down into all entries for expressions without variables', async() => {
           const expression = AF.createNamedExpression(DF.namedNode('http://example.org/function'), []);
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createUnion([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('a'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ true, AF.createUnion([
+          )).resolves.toEqual([ true, AF.createUnion([
             AF.createFilter(AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')), expression),
             AF.createFilter(AF.createPattern(DF.variable('a'), DF.namedNode('p2'), DF.namedNode('o2')), expression),
           ]) ]);
         });
 
         it('is pushed down for fully-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createUnion([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ true, AF.createUnion([
+          )).resolves.toEqual([ true, AF.createUnion([
             AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createTermExpression(DF.variable('s')),
@@ -1187,7 +1212,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is not pushed down for partially-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createOperatorExpression('+', [
               AF.createTermExpression(DF.variable('s')),
               AF.createTermExpression(DF.variable('x')),
@@ -1196,7 +1221,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createUnion([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
@@ -1209,23 +1234,23 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is replaced with a no-op for FILTER(false)', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.literal('false')),
             AF.createUnion([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ true, AF.createUnion([]) ]);
+          )).resolves.toEqual([ true, AF.createUnion([]) ]);
         });
 
         it('is kept for non-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('a')),
             AF.createUnion([
               AF.createPattern(DF.variable('s'), DF.namedNode('p1'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
             ]),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createUnion([
               AF.createPattern(DF.variable('s'), DF.namedNode('p1'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
@@ -1235,7 +1260,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is pushed down for fully-, partially-, and not-overlapping variables', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createOperatorExpression('+', [
               AF.createTermExpression(DF.variable('s')),
               AF.createTermExpression(DF.variable('x')),
@@ -1246,7 +1271,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
               AF.createPattern(DF.variable('s'), DF.variable('x'), DF.namedNode('o1')),
               AF.createPattern(DF.variable('a'), DF.variable('b'), DF.namedNode('o1')),
             ]),
-          )).toEqual([ true, AF.createUnion([
+          )).resolves.toEqual([ true, AF.createUnion([
             // Fully overlapping
             AF.createUnion([
               AF.createFilter(
@@ -1275,13 +1300,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
 
       describe('for a values operation', () => {
         it('is kept when variables overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createValues(
               [ DF.variable('s'), DF.variable('p') ],
               [],
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createValues(
               [ DF.variable('s'), DF.variable('p') ],
               [],
@@ -1291,23 +1316,23 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
         });
 
         it('is replaced with a no-op for FILTER(false)', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.literal('false')),
             AF.createValues(
               [ DF.variable('s'), DF.variable('p') ],
               [],
             ),
-          )).toEqual([ true, AF.createUnion([]) ]);
+          )).resolves.toEqual([ true, AF.createUnion([]) ]);
         });
 
         it('is kept when variables do not overlap', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createValues(
               [ DF.variable('a') ],
               [],
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createValues(
               [ DF.variable('a') ],
               [],
@@ -1318,13 +1343,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
 
         it('is kept for expressions without variables', async() => {
           const expression = AF.createNamedExpression(DF.namedNode('http://example.org/function'), []);
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createValues(
               [ DF.variable('a') ],
               [],
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createValues(
               [ DF.variable('a') ],
               [],
@@ -1337,13 +1362,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           const expression = AF.createNamedExpression(DF.namedNode('http://example.org/function'), [
             AF.createTermExpression(DF.variable('a')),
           ]);
-          expect(filterPushdown(
+          await expect(filterPushdown(
             expression,
             AF.createValues(
               [ DF.variable('a') ],
               [],
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createValues(
               [ DF.variable('a') ],
               [],
@@ -1356,13 +1381,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
       describe('for a left-join operation', () => {
         describe('with pushIntoLeftJoins false', () => {
           it('is not pushed down', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createTermExpression(DF.variable('s')),
               AF.createLeftJoin(
                 AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
                 AF.createPattern(DF.variable('so'), DF.namedNode('p2'), DF.namedNode('o2')),
               ),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createLeftJoin(
                 AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
                 AF.createPattern(DF.variable('so'), DF.namedNode('p2'), DF.namedNode('o2')),
@@ -1387,13 +1412,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down when right variables do no intersect', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createTermExpression(DF.variable('s')),
               AF.createLeftJoin(
                 AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
                 AF.createPattern(DF.variable('so'), DF.namedNode('p2'), DF.namedNode('o2')),
               ),
-            )).toEqual([ true, AF.createLeftJoin(
+            )).resolves.toEqual([ true, AF.createLeftJoin(
               AF.createFilter(
                 AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
                 AF.createTermExpression(DF.variable('s')),
@@ -1403,13 +1428,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down when right variables intersect', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createTermExpression(DF.variable('s')),
               AF.createLeftJoin(
                 AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
                 AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
               ),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createLeftJoin(
                 AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
                 AF.createPattern(DF.variable('s'), DF.namedNode('p2'), DF.namedNode('o2')),
@@ -1423,13 +1448,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
       describe('for a pattern operation', () => {
         describe('with pushEqualityIntoPatterns true', () => {
           it('is pushed down for ?s=<s>', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.namedNode('s')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPattern(DF.namedNode('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createValues(
                 [ DF.variable('s') ],
@@ -1440,13 +1465,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
 
           it('is pushed down for ?s=<s>, and keeps source annotations', async() => {
             const src1 = <any> {};
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.namedNode('s')),
               ]),
               assignOperationSource(AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')), src1),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               assignOperationSource(AF
                 .createPattern(DF.namedNode('s'), DF.variable('p'), DF.namedNode('o1')), src1),
               AF.createValues(
@@ -1457,7 +1482,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for ?s=<s> into quoted triple', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.namedNode('s')),
@@ -1467,7 +1492,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
                 DF.variable('p'),
                 DF.namedNode('o1'),
               ),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPattern(
                 DF.quad(DF.namedNode('s'), DF.namedNode('s'), DF.namedNode('s')),
                 DF.variable('p'),
@@ -1481,13 +1506,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for <s>=?s', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.namedNode('s')),
                 AF.createTermExpression(DF.variable('s')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPattern(DF.namedNode('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createValues(
                 [ DF.variable('s') ],
@@ -1497,13 +1522,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for ?s=_:s', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.blankNode('s')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPattern(DF.blankNode('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createValues(
                 [ DF.variable('s') ],
@@ -1513,13 +1538,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for ?o="o"', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
                 AF.createTermExpression(DF.literal('o')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.literal('o')),
               AF.createValues(
                 [ DF.variable('o') ],
@@ -1529,13 +1554,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for "o"=?o', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.literal('o')),
                 AF.createTermExpression(DF.variable('o')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.literal('o')),
               AF.createValues(
                 [ DF.variable('o') ],
@@ -1545,13 +1570,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for ?sother=<sother>', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('sother')),
                 AF.createTermExpression(DF.namedNode('sother')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('sother')),
@@ -1561,13 +1586,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for ?o="01"^xsd:number', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
                 AF.createTermExpression(DF.literal('o', DF.namedNode('http://www.w3.org/2001/XMLSchema#number'))),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
@@ -1577,13 +1602,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for "01"^xsd:number=?o', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.literal('o', DF.namedNode('http://www.w3.org/2001/XMLSchema#number'))),
                 AF.createTermExpression(DF.variable('o')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.literal('o', DF.namedNode('http://www.w3.org/2001/XMLSchema#number'))),
@@ -1593,7 +1618,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for ?o=("a" + "b")', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
                 AF.createOperatorExpression('+', [
@@ -1602,7 +1627,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
                 ]),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
@@ -1615,7 +1640,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for ("a" + "b")=?o', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createOperatorExpression('+', [
                   AF.createTermExpression(DF.literal('a')),
@@ -1624,7 +1649,7 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
                 AF.createTermExpression(DF.variable('o')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.variable('o')),
               AF.createOperatorExpression('=', [
                 AF.createOperatorExpression('+', [
@@ -1652,13 +1677,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for ?s=<s>', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.namedNode('s')),
               ]),
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPattern(DF.variable('s'), DF.variable('p'), DF.namedNode('o1')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
@@ -1672,13 +1697,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
       describe('for a path operation', () => {
         describe('with pushEqualityIntoPatterns true', () => {
           it('is pushed down for ?s=<s>', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.namedNode('s')),
               ]),
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.namedNode('o1')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPath(DF.namedNode('s'), AF.createNps([]), DF.namedNode('o1')),
               AF.createValues(
                 [ DF.variable('s') ],
@@ -1688,13 +1713,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for <s>=?s', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.namedNode('s')),
                 AF.createTermExpression(DF.variable('s')),
               ]),
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.namedNode('o1')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPath(DF.namedNode('s'), AF.createNps([]), DF.namedNode('o1')),
               AF.createValues(
                 [ DF.variable('s') ],
@@ -1704,13 +1729,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for ?o="o"', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
                 AF.createTermExpression(DF.literal('o')),
               ]),
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.variable('o')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.literal('o')),
               AF.createValues(
                 [ DF.variable('o') ],
@@ -1720,13 +1745,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is pushed down for "o"=?o', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.literal('o')),
                 AF.createTermExpression(DF.variable('o')),
               ]),
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.variable('o')),
-            )).toEqual([ true, AF.createJoin([
+            )).resolves.toEqual([ true, AF.createJoin([
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.literal('o')),
               AF.createValues(
                 [ DF.variable('o') ],
@@ -1736,13 +1761,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for ?o="01"^xsd:number', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
                 AF.createTermExpression(DF.literal('o', DF.namedNode('http://www.w3.org/2001/XMLSchema#number'))),
               ]),
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.variable('o')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.variable('o')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('o')),
@@ -1767,13 +1792,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           });
 
           it('is not pushed down for ?s=<s>', async() => {
-            expect(filterPushdown(
+            await expect(filterPushdown(
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
                 AF.createTermExpression(DF.namedNode('s')),
               ]),
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.namedNode('o1')),
-            )).toEqual([ false, AF.createFilter(
+            )).resolves.toEqual([ false, AF.createFilter(
               AF.createPath(DF.variable('s'), AF.createNps([]), DF.namedNode('o1')),
               AF.createOperatorExpression('=', [
                 AF.createTermExpression(DF.variable('s')),
@@ -1786,13 +1811,13 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
 
       describe('for other operations', () => {
         it('is not pushed down', async() => {
-          expect(filterPushdown(
+          await expect(filterPushdown(
             AF.createTermExpression(DF.variable('s')),
             AF.createMinus(
               AF.createNop(),
               AF.createNop(),
             ),
-          )).toEqual([ false, AF.createFilter(
+          )).resolves.toEqual([ false, AF.createFilter(
             AF.createMinus(
               AF.createNop(),
               AF.createNop(),

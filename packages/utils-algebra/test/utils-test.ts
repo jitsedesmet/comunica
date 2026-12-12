@@ -13,6 +13,7 @@ import {
   getVariableNames,
   hasOperationType,
   inScopeVariables,
+  mapOperationAsync,
   renameVariables,
   serializeOperationWithoutMetadata,
   transformer,
@@ -118,6 +119,16 @@ describe('algebraTransformer', () => {
     // Without the default node pre-visitor of the project, its variables are traversed
     const copy = <any> custom.transformNode(operation, {});
     expect(copy.input.variables).not.toBe(operation.input.variables);
+  });
+});
+
+describe('mapOperationAsync', () => {
+  it('should transform operations with promise-returning callbacks', async() => {
+    const pattern = AF.createPattern(DF.variable('s'), DF.namedNode('ex:p'), DF.variable('o'));
+    const operation = AF.createProject(pattern, [ DF.variable('s') ]);
+    await expect(mapOperationAsync(operation, {
+      [Types.PATTERN]: { transform: async patternOp => AF.createDistinct(patternOp) },
+    })).resolves.toEqual(AF.createProject(AF.createDistinct(pattern), [ DF.variable('s') ]));
   });
 });
 

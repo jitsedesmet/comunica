@@ -226,6 +226,13 @@ export function algebraTransformer<Safe extends Safeness = 'unsafe', T = Operati
 export const mapOperation: (typeof mapOperationStrict<'unsafe', Operation>) = <any> mapOperationStrict;
 
 /**
+ * Async variant of {@link mapOperation}, of which the callbacks can return promises.
+ * Siblings are transformed one after another, depth-first.
+ */
+export const mapOperationAsync: (typeof transformer.transformNodeAsync<'unsafe', Operation>) =
+  <any> transformer.transformNodeAsync.bind(transformer);
+
+/**
  * Transform a single operation, similar to {@link mapOperationSub}, but using stricter typings.
  * e.g. wrapping a distinct around the all project operations not contained in an aggregate expression
  * (invalid algebra anyway):
