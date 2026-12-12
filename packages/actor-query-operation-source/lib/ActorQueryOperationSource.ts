@@ -1,3 +1,4 @@
+import { tightenOutputVariables } from '@comunica/bus-analyze-query-operation';
 import type { IActionQueryOperation, IActorQueryOperationArgs } from '@comunica/bus-query-operation';
 import { ActorQueryOperation } from '@comunica/bus-query-operation';
 import { KeysInitQuery, KeysQueryOperation } from '@comunica/context-entries';
@@ -61,6 +62,7 @@ export class ActorQueryOperationSource extends ActorQueryOperation {
     }
 
     const output = await this.runDelegated(action);
+    tightenOutputVariables(output, action.operation, action.context);
 
     // Allow consumers of this output to find the node that produced it
     planNode?.setOutput(output);

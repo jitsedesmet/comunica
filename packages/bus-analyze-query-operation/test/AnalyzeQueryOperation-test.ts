@@ -6,7 +6,14 @@ import { AlgebraFactory } from '@comunica/utils-algebra';
 import { assignOperationSource } from '@comunica/utils-query-operation';
 import { DataFactory } from 'rdf-data-factory';
 import type { IQueryOperationProperty } from '../lib';
-import { analyzeQueryOperation, KEY_CONTEXT_ANALYSIS_CACHE, withAnalysisCache } from '../lib';
+import {
+  analyzeQueryOperation,
+  analyzeQueryOperationInContext,
+  KEY_CONTEXT_ANALYSIS_CACHE,
+  KEY_CONTEXT_ANALYSIS_MEDIATOR,
+  withAnalysisCache,
+  withAnalysisMediator,
+} from '../lib';
 
 const DF = new DataFactory();
 const AF = new AlgebraFactory(DF);
@@ -95,6 +102,27 @@ describe('AnalyzeQueryOperation', () => {
     it('should keep the cache of a context with one', () => {
       const cachingContext = withAnalysisCache(context);
       expect(withAnalysisCache(cachingContext)).toBe(cachingContext);
+    });
+  });
+
+  describe('withAnalysisMediator', () => {
+    it('should add the mediator and a cache', () => {
+      const mediator: any = {};
+      const analyzingContext = withAnalysisMediator(context, mediator);
+      expect(analyzingContext.get(KEY_CONTEXT_ANALYSIS_MEDIATOR)).toBe(mediator);
+      expect(analyzingContext.get(KEY_CONTEXT_ANALYSIS_CACHE)).toBeInstanceOf(Map);
+    });
+  });
+
+  describe('analyzeQueryOperationInContext', () => {
+    it('should compute the value through the mediator in the context', async() => {
+      const mediator: any = { mediate: jest.fn(async(action: object) => ({ ...action, value: 'computed' })) };
+      await expect(analyzeQueryOperationInContext(property, operation, withAnalysisMediator(context, mediator)))
+        .resolves.toBe('computed');
+    });
+
+    it('should return undefined without a mediator in the context', () => {
+      expect(analyzeQueryOperationInContext(property, operation, context)).toBeUndefined();
     });
   });
 });

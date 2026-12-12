@@ -1,7 +1,8 @@
-import type { MetadataVariable } from '@comunica/types';
+import type { IActionContext, IQueryOperationResult, MetadataVariable } from '@comunica/types';
 import type { Algebra } from '@comunica/utils-algebra';
 import { transformer } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
+import { analyzeQueryOperationInContext, KEY_CONTEXT_ANALYSIS_MEDIATOR } from './AnalyzeQueryOperation';
 import type { IQueryOperationProperty } from './QueryOperationProperty';
 
 /**
@@ -20,6 +21,59 @@ export const PROPERTY_VARIABLES: IQueryOperationProperty<MetadataVariable[]> = {
  */
 export function silencedVariables(variables: MetadataVariable[]): MetadataVariable[] {
   return variables.map(variable => ({ ...variable, canBeUndef: true }));
+}
+
+/**
+ * The names of the variables that are certainly bound.
+ * @param variables The variables.
+ * @return The names of those that cannot be undefined.
+ */
+export function certainVariableNames(variables: MetadataVariable[]): Set<string> {
+  return new Set(variables.filter(({ canBeUndef }) => !canBeUndef).map(({ variable }) => variable.value));
+}
+
+/**
+ * Marks the variables of a bindings stream that the analysis of its operation finds certainly bound as such.
+ * @param variables The variables of the bindings stream.
+ * @param analyzedVariables The variables of its operation, as `PROPERTY_VARIABLES` computes them.
+ * @return The variables, each possibly undefined only if both allow it.
+ */
+export function tightenVariables(
+  variables: MetadataVariable[],
+  analyzedVariables: MetadataVariable[],
+): MetadataVariable[] {
+  const certainNames = certainVariableNames(analyzedVariables);
+  return variables.map(variable => variable.canBeUndef && certainNames.has(variable.variable.value) ?
+      { ...variable, canBeUndef: false } :
+    variable);
+}
+
+/**
+ * Lets the metadata of a bindings result tighten its variables with the analysis of its operation,
+ * if the context holds the mediator to analyze it with.
+ * @param output The result of the operation, of which the metadata is replaced.
+ * @param operation The operation.
+ * @param context The action context.
+ */
+export function tightenOutputVariables(
+  output: IQueryOperationResult,
+  operation: Algebra.Operation,
+  context: IActionContext,
+): void {
+  if (output.type !== 'bindings' || !context.has(KEY_CONTEXT_ANALYSIS_MEDIATOR)) {
+    return;
+  }
+  const metadata = output.metadata;
+  output.metadata = async() => {
+    const [ bindingsMetadata, analyzedVariables ] = await Promise.all([
+      metadata(),
+      analyzeQueryOperationInContext(PROPERTY_VARIABLES, operation, context)!,
+    ]);
+    const variables = tightenVariables(bindingsMetadata.variables, analyzedVariables);
+    return variables.some((variable, index) => variable !== bindingsMetadata.variables[index]) ?
+        { ...bindingsMetadata, variables } :
+      bindingsMetadata;
+  };
 }
 
 /**

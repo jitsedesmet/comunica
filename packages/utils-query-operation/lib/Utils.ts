@@ -103,6 +103,15 @@ export function isDelegatedToSilentSource(operation: Algebra.Operation): boolean
 }
 
 /**
+ * Whether an operation is delegated to a source that can yield any bindings, such as a custom SERVICE executor.
+ * @param operation An algebra operation.
+ * @return Whether its source yields bindings regardless of the semantics of the operation.
+ */
+export function isDelegatedToUnconstrainedSource(operation: Algebra.Operation): boolean {
+  return Boolean(getOperationSource(operation)?.context?.get(KeysQueryOperation.unconstrainedBindings));
+}
+
+/**
  * Assign a source wrapper to the given operation.
  * The operation is copied and returned.
  * @param operation An operation.

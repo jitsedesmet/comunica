@@ -75,6 +75,7 @@ describe('ExpressionAnalysis', () => {
       [ 'a triple term of admitted terms', tripleTerm(DF.variable('iri')) ],
       [ 'a triple of admitted terms', operator('triple', variable('iri'), variable('iri'), variable('literal')) ],
       [ 'an accessor of a triple', operator('object', variable('triple')) ],
+      [ 'a COALESCE with an argument that does', operator('coalesce', variable('optionalTriple'), variable('iri')) ],
     ])('should hold for %s', (_, expression) => {
       expect(expressionCertainlyEvaluates(expression, scope)).toBe(true);
     });
@@ -94,6 +95,7 @@ describe('ExpressionAnalysis', () => {
       [ 'an accessor of a possibly undefined triple', operator('object', variable('optionalTriple')) ],
       [ 'an accessor of an IRI', operator('object', variable('iri')) ],
       [ 'an accessor of two arguments', operator('object', variable('triple'), variable('triple')) ],
+      [ 'a COALESCE of possibly undefined arguments', operator('coalesce', variable('optionalTriple')) ],
       [ 'another operator', operator('str', variable('iri')) ],
       [ 'an aggregate', AF.createAggregateExpression('count', variable('iri'), false) ],
     ])('should not hold for %s', (_, expression) => {

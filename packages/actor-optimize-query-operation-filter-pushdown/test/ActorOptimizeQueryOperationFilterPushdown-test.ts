@@ -1,4 +1,5 @@
 import { QuerySourceSparql } from '@comunica/actor-query-source-identify-hypermedia-sparql';
+import { withAnalysisMediator } from '@comunica/bus-analyze-query-operation';
 import { KeysInitQuery } from '@comunica/context-entries';
 import { ActionContext, Bus } from '@comunica/core';
 import type { IQuerySourceWrapper } from '@comunica/types';
@@ -723,6 +724,25 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
       });
     });
 
+    describe('bindsSharedVariables', () => {
+      it('should use getBoundVariableNames by default', () => {
+        const optional = AF.createLeftJoin(
+          AF.createPattern(DF.variable('x'), DF.namedNode('q'), DF.variable('c')),
+          AF.createPattern(DF.variable('c'), DF.namedNode('r'), DF.variable('d')),
+        );
+        const pattern = AF.createPattern(DF.variable('x'), DF.namedNode('p'), DF.variable('d'));
+        expect(actor.bindsSharedVariables([ pattern, optional ], 0, [ DF.variable('d') ])).toBe(true);
+        expect(actor.bindsSharedVariables([ pattern, optional ], 1, [ DF.variable('d') ])).toBe(false);
+      });
+    });
+
+    describe('getCertainVariableNamesLookup', () => {
+      it('should fall back to getBoundVariableNames without analysis in the context', async() => {
+        await expect(actor.getCertainVariableNamesLookup(AF.createNop(), new ActionContext())).resolves
+          .toBe(algebraUtils.getBoundVariableNames);
+      });
+    });
+
     describe('filterPushdown', () => {
       function filterPushdown(
         expression: Algebra.Expression,
@@ -1000,6 +1020,31 @@ describe('ActorOptimizeQueryOperationFilterPushdown', () => {
           const expression = AF.createTermExpression(DF.variable('d'));
           expect(filterPushdown(expression, AF.createJoin([ pattern, optional ])))
             .toEqual([ true, AF.createJoin([ AF.createFilter(pattern, expression), optional ]) ]);
+        });
+
+        it('is pushed down into entries that the analysis in the context finds to bind the variables', async() => {
+          const pattern = AF.createPattern(DF.variable('x'), DF.namedNode('p'), DF.variable('d'));
+          const branch1 = AF.createPattern(DF.variable('x'), DF.namedNode('q'), DF.variable('d'));
+          const branch2 = AF.createPattern(DF.variable('x'), DF.namedNode('r'), DF.variable('d'));
+          const union = AF.createUnion([ branch1, branch2 ]);
+          const join = AF.createJoin([ pattern, union ]);
+          const mediator: any = {
+            mediate: async(action: object) =>
+              ({ ...action, value: [{ variable: DF.variable('d'), canBeUndef: false }]}),
+          };
+          const context = withAnalysisMediator(new ActionContext(), mediator);
+          const expression = AF.createTermExpression(DF.variable('d'));
+          expect(actor.filterPushdown(
+            expression,
+            [ DF.variable('d') ],
+            join,
+            AF,
+            context,
+            await actor.getCertainVariableNamesLookup(join, context),
+          )).toEqual([ true, AF.createJoin([
+            AF.createFilter(pattern, expression),
+            AF.createUnion([ AF.createFilter(branch1, expression), AF.createFilter(branch2, expression) ]),
+          ]) ]);
         });
 
         it('is kept over the overlapping entries if none binds the variables that other entries bind', async() => {

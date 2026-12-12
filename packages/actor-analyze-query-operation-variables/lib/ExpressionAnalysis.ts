@@ -192,6 +192,10 @@ export function expressionCertainlyEvaluates(expression: Algebra.Expression, sco
     return false;
   }
   const { operator, args } = expression;
+  // COALESCE evaluates if any of its arguments does.
+  if (operator === 'coalesce') {
+    return args.some(arg => expressionCertainlyEvaluates(arg, scope));
+  }
   // TRIPLE evaluates if each argument evaluates to a term its position admits.
   if (operator === 'triple' && args.length === TRIPLE_POSITIONS.length) {
     return componentsCertainlyEvaluate(

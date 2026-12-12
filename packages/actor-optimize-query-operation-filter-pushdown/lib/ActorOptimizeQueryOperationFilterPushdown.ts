@@ -1,3 +1,9 @@
+import {
+  analyzeQueryOperationInContext,
+  certainVariableNames,
+  KEY_CONTEXT_ANALYSIS_MEDIATOR,
+  PROPERTY_VARIABLES,
+} from '@comunica/bus-analyze-query-operation';
 import type {
   IActionOptimizeQueryOperation,
   IActorOptimizeQueryOperationArgs,
@@ -11,6 +17,7 @@ import type { ComunicaDataFactory, FragmentSelectorShape, IActionContext, IQuery
 import {
   AlgebraFactory,
   Algebra,
+  algebraTransformer,
   algebraUtils,
   isKnownOperation,
   isKnownSubType,
@@ -83,8 +90,8 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
     let iterations = 0;
     while (repeat && iterations < this.maxIterations) {
       repeat = false;
-      operation = algebraUtils.mapOperation(operation, {
-        [Algebra.Types.FILTER]: { transform: (filterOp) => {
+      operation = await algebraTransformer().transformNodeAsync(operation, {
+        [Algebra.Types.FILTER]: { transform: async(filterOp) => {
           // Check if the filter must be pushed down
           const extensionFunctions = action.context.get(KeysInitQuery.extensionFunctions);
           const extensionFunctionsAlwaysPushdown = action.context.get(KeysInitQuery.extensionFunctionsAlwaysPushdown);
@@ -101,8 +108,14 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
           // For all filter expressions in the operation,
           // we attempt to push them down as deep as possible into the algebra.
           const variables = getExpressionVariables(filterOp.expression);
-          const [ isModified, result ] = this
-            .filterPushdown(filterOp.expression, variables, filterOp.input, algebraFactory, action.context);
+          const [ isModified, result ] = this.filterPushdown(
+            filterOp.expression,
+            variables,
+            filterOp.input,
+            algebraFactory,
+            action.context,
+            await this.getCertainVariableNamesLookup(filterOp.input, action.context),
+          );
           if (!isModified) {
             return filterOp;
           }
@@ -278,18 +291,48 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
    * @param inputs The entries of a join.
    * @param index The index of an entry.
    * @param expressionVariables The variables of an expression.
+   * @param certainVariableNamesOf Determines the names of the variables an entry binds in every solution.
    */
   public bindsSharedVariables(
     inputs: Algebra.Operation[],
     index: number,
     expressionVariables: RDF.Variable[],
+    certainVariableNamesOf: CertainVariableNamesLookup = algebraUtils.getBoundVariableNames,
   ): boolean {
     const otherVariables = inputs
       .filter((_, otherIndex) => otherIndex !== index)
       .flatMap(other => algebraUtils.inScopeVariables(other));
-    const boundVariables = algebraUtils.getBoundVariableNames(inputs[index]);
+    const boundVariables = certainVariableNamesOf(inputs[index]);
     return expressionVariables.every(variable => boundVariables.has(variable.value) ||
       !otherVariables.some(otherVariable => otherVariable.equals(variable)));
+  }
+
+  /**
+   * Determine the names of the variables the join entries within an operation bind in every solution,
+   * through the analysis in the context, or as `getBoundVariableNames` does if the context has none.
+   * @param operation An operation.
+   * @param context The action context.
+   * @return A lookup of the names of the certainly bound variables of each join entry within the operation.
+   */
+  public async getCertainVariableNamesLookup(
+    operation: Algebra.Operation,
+    context: IActionContext,
+  ): Promise<CertainVariableNamesLookup> {
+    if (!context.has(KEY_CONTEXT_ANALYSIS_MEDIATOR)) {
+      return algebraUtils.getBoundVariableNames;
+    }
+    const entries: Algebra.Operation[] = [];
+    algebraUtils.visitOperation(operation, {
+      [Algebra.Types.JOIN]: { preVisitor: (join) => {
+        entries.push(...join.input);
+        return {};
+      } },
+    });
+    const namesPerEntry = new Map(await Promise.all(entries.map(async entry => <const> [
+      entry,
+      certainVariableNames((await analyzeQueryOperationInContext(PROPERTY_VARIABLES, entry, context))!),
+    ])));
+    return entry => namesPerEntry.get(entry)!;
   }
 
   /**
@@ -303,6 +346,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
    * @param operation The operation to push down into.
    * @param factory An algebra factory.
    * @param context The action context.
+   * @param certainVariableNamesOf Determines the names of the variables a join entry binds in every solution.
    * @return A tuple indicating if the operation was modified and the modified operation.
    */
   public filterPushdown(
@@ -311,7 +355,11 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
     operation: Algebra.Operation,
     factory: AlgebraFactory,
     context: IActionContext,
+    certainVariableNamesOf: CertainVariableNamesLookup = algebraUtils.getBoundVariableNames,
   ): [ boolean, Algebra.Operation ] {
+    const pushdownInto = (input: Algebra.Operation): Algebra.Operation =>
+      this.filterPushdown(expression, expressionVariables, input, factory, context, certainVariableNamesOf)[1];
+
     // Void false expressions
     if (this.isExpressionFalse(expression)) {
       return [ true, factory.createUnion([]) ];
@@ -326,7 +374,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
       // Pass if the variable is not part of the expression
       if (!this.variablesIntersect([ operation.variable ], expressionVariables)) {
         return [ true, factory.createExtend(
-          this.filterPushdown(expression, expressionVariables, operation.input, factory, context)[1],
+          pushdownInto(operation.input),
           operation.variable,
           operation.expression,
         ) ];
@@ -335,8 +383,14 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
     }
     if (isKnownOperation(operation, Algebra.Types.FILTER)) {
       // Always pass
-      const [ isModified, result ] = this
-        .filterPushdown(expression, expressionVariables, operation.input, factory, context);
+      const [ isModified, result ] = this.filterPushdown(
+        expression,
+        expressionVariables,
+        operation.input,
+        factory,
+        context,
+        certainVariableNamesOf,
+      );
       return [
         isModified,
         algebraUtils.copyMetadata(factory.createFilter(result, operation.expression), operation),
@@ -376,7 +430,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
       // Only push into entries that see the same values for the variables as the join
       const inputs = operation.input;
       const pushable = inputs.filter((input, index) => fullyOverlapping.includes(input) &&
-        this.bindsSharedVariables(inputs, index, expressionVariables));
+        this.bindsSharedVariables(inputs, index, expressionVariables, certainVariableNamesOf));
 
       const joins: Algebra.Operation[] = [];
       let isModified = false;
@@ -384,7 +438,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
         // The pushed filters already apply to the whole join, so other entries are kept as-is
         isModified = true;
         joins.push(factory.createJoin(pushable
-          .map(input => this.filterPushdown(expression, expressionVariables, input, factory, context)[1])));
+          .map(pushdownInto)));
         joins.push(...operation.input.filter(input => !pushable.includes(input)));
       } else {
         joins.push(factory.createFilter(
@@ -408,7 +462,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
       // Push down if all variables are projected, or if there are no variables
       if (this.variablesSubSetOf(expressionVariables, operation.variables)) {
         return [ true, factory.createProject(
-          this.filterPushdown(expression, expressionVariables, operation.input, factory, context)[1],
+          pushdownInto(operation.input),
           operation.variables,
         ) ];
       }
@@ -433,7 +487,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
       if (fullyOverlapping.length > 0) {
         isModified = true;
         unions.push(factory.createUnion(fullyOverlapping
-          .map(input => this.filterPushdown(expression, expressionVariables, input, factory, context)[1])));
+          .map(pushdownInto)));
       }
       if (partiallyOverlapping.length > 0 || notOverlapping.length > 0) {
         unions.push(factory.createFilter(factory.createUnion(operation.input
@@ -457,7 +511,7 @@ export class ActorOptimizeQueryOperationFilterPushdown extends ActorOptimizeQuer
           // If filter *only* applies to left entry of optional, push it down into that.
           this.logDebug(context, `Push down filter into left join`);
           return [ true, factory.createLeftJoin(
-            this.filterPushdown(expression, expressionVariables, operation.input[0], factory, context)[1],
+            pushdownInto(operation.input[0]),
             operation.input[1],
             operation.expression,
           ) ];
@@ -676,3 +730,8 @@ export interface IActorOptimizeQueryOperationFilterPushdownArgs extends IActorOp
    */
   pushEqualityIntoPatterns: boolean;
 }
+
+/**
+ * Determines the names of the variables an operation binds in every solution.
+ */
+export type CertainVariableNamesLookup = (operation: Algebra.Operation) => Set<string>;
