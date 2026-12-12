@@ -7,7 +7,7 @@ import {
 } from '@comunica/bus-analyze-query-operation';
 import type { IActionContext, MetadataVariable } from '@comunica/types';
 import { Algebra } from '@comunica/utils-algebra';
-import { isDelegatedToSilentSource } from '@comunica/utils-query-operation';
+import { isDelegatedToSilentSource, isDelegatedToUnconstrainedSource } from '@comunica/utils-query-operation';
 import { variablesOfFilter } from './FilterVariables';
 import type { VariablesRule } from './VariablesRules';
 import {
@@ -62,6 +62,9 @@ export class ActorAnalyzeQueryOperationVariables extends ActorAnalyzeQueryOperat
   }
 
   protected async analyze(operation: Algebra.Operation, context: IActionContext): Promise<MetadataVariable[]> {
+    if (isDelegatedToUnconstrainedSource(operation)) {
+      return PROPERTY_VARIABLES.unknown(operation);
+    }
     const mediator = this.mediatorAnalyzeQueryOperation;
     const resolver = VARIABLES_RULES.get(operation.type)!;
     const variables = await resolver(operation, {

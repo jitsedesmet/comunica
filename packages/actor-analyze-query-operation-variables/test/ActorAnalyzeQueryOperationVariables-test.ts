@@ -396,6 +396,18 @@ describe('ActorAnalyzeQueryOperationVariables', () => {
     });
   });
 
+  it('should possibly bind every variable of an operation delegated to a source yielding any bindings', async() => {
+    const pattern = AF.createPattern(DF.variable('s'), DF.namedNode('ex:p'), DF.variable('o'));
+    const delegated = assignOperationSource(pattern, <IQuerySourceWrapper> <unknown> {
+      source: { referenceValue: 'ex:service' },
+      context: new ActionContext({ [KeysQueryOperation.unconstrainedBindings.name]: true }),
+    });
+    await expect(variablesOf(delegated)).resolves.toEqual([
+      { variable: DF.variable('o'), canBeUndef: true },
+      { variable: DF.variable('s'), canBeUndef: true },
+    ]);
+  });
+
   describe('for filters', () => {
     const filter = (expression: Algebra.Expression): Promise<MetadataVariable[]> =>
       variablesOf(AF.createFilter(input, expression));
