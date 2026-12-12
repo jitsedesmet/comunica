@@ -10,7 +10,8 @@ An operation delegated to the target of a SERVICE SILENT clause yields a single 
 so it binds no variable certainly: an actor computing variables checks this with `isDelegatedToSilentSource`
 and then applies `silencedVariables` of the bus, as this one does.
 An operation delegated to a source that can yield any bindings, such as a custom SERVICE executor,
-gets the variables of an unknown operation, as `isDelegatedToUnconstrainedSource` tells.
+gets the variables of an unknown operation, as `isDelegatedToUnconstrainedSource` tells,
+and so does a SERVICE clause that a custom SERVICE executor may evaluate at runtime.
 
 ## Soundness
 

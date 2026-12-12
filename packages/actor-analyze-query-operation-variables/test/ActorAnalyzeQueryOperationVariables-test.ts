@@ -377,6 +377,40 @@ describe('ActorAnalyzeQueryOperationVariables', () => {
       ]);
     });
 
+    describe('with custom SERVICE executors', () => {
+      const pattern = AF.createPattern(DF.variable('s'), DF.namedNode('ex:p'), DF.variable('o'));
+      const unknown = [
+        { variable: DF.variable('o'), canBeUndef: true },
+        { variable: DF.variable('s'), canBeUndef: true },
+      ];
+      const executors = new ActionContext({
+        [KeysInitQuery.serviceExecutors.name]: { 'ex:exec': { execute: async() => []}},
+      });
+
+      it('should possibly bind every variable for a target with an executor', async() => {
+        await expect(variablesOf(AF.createService(pattern, DF.namedNode('ex:exec')), executors))
+          .resolves.toEqual(unknown);
+      });
+
+      it('should possibly bind every variable for a variable target', async() => {
+        await expect(variablesOf(AF.createService(pattern, DF.variable('t')), executors)).resolves.toEqual([
+          { variable: DF.variable('t'), canBeUndef: true },
+          ...unknown,
+        ]);
+      });
+
+      it('should possibly bind every variable with an executor creator', async() => {
+        const creator = new ActionContext({ [KeysInitQuery.serviceExecutorCreator.name]: () => undefined });
+        await expect(variablesOf(AF.createService(pattern, DF.namedNode('ex:other')), creator))
+          .resolves.toEqual(unknown);
+      });
+
+      it('should analyze a target without an executor as usual', async() => {
+        await expect(variablesOf(AF.createService(pattern, DF.namedNode('ex:other')), executors))
+          .resolves.toEqual(await variablesOf(pattern));
+      });
+    });
+
     it('should possibly bind every variable if silent', async() => {
       await expect(variablesOf(AF.createService(serviceInput, DF.namedNode('ex:s'), true))).resolves.toEqual([
         { ...serviceX, canBeUndef: true },

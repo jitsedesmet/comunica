@@ -1,4 +1,5 @@
-import { silencedVariables } from '@comunica/bus-analyze-query-operation';
+import { PROPERTY_VARIABLES, silencedVariables } from '@comunica/bus-analyze-query-operation';
+import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext, MetadataVariable } from '@comunica/types';
 import type { Algebra } from '@comunica/utils-algebra';
 import { algebraUtils } from '@comunica/utils-algebra';
@@ -226,6 +227,9 @@ Promise<MetadataVariable[]> {
  */
 export async function variablesOfService(operation: Algebra.Service, args: IVariablesRuleArgs):
 Promise<MetadataVariable[]> {
+  if (mayUseServiceExecutor(operation, args.context)) {
+    return PROPERTY_VARIABLES.unknown(operation);
+  }
   let variables = await args.variablesOf(operation.input);
   if (operation.name.termType === 'Variable') {
     const serviceNameVariable = variables.find(variable => variable.variable.equals(operation.name)) ??
@@ -233,4 +237,17 @@ Promise<MetadataVariable[]> {
     variables = overrideVariable(variables, narrowVariable(serviceNameVariable, [ 'NamedNode' ]));
   }
   return operation.silent ? silencedVariables(variables) : variables;
+}
+
+/**
+ * Whether a SERVICE clause can be evaluated through a custom SERVICE executor, which can yield any bindings.
+ * Its target may be bound to the IRI of an executor at runtime, or a creator may make an executor for any IRI.
+ * @param operation The service.
+ * @param context The action context, in which executors are registered.
+ * @return Whether an executor may evaluate it.
+ */
+function mayUseServiceExecutor(operation: Algebra.Service, context: IActionContext): boolean {
+  const executors = context.get(KeysInitQuery.serviceExecutors);
+  return context.has(KeysInitQuery.serviceExecutorCreator) ||
+    (executors !== undefined && (operation.name.termType === 'Variable' || operation.name.value in executors));
 }
