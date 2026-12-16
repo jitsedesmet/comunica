@@ -9,21 +9,20 @@ so actors for other operation types can be added next to it, and actors with a h
 An operation delegated to the target of a SERVICE SILENT clause yields a single empty solution instead of failing,
 so it binds no variable certainly: an actor computing variables checks this with `isDelegatedToSilentSource`
 and then applies `silencedVariables` of the bus, as this one does.
+An operation delegated to a source that can yield any bindings, such as a custom SERVICE executor,
+gets the variables of an unknown operation, as `isDelegatedToUnconstrainedSource` tells,
+and so does a SERVICE clause that a custom SERVICE executor may evaluate at runtime.
 
 ## Soundness
 
-The rules follow the SPARQL specification, which Comunica's evaluation does not match everywhere.
-These questions must be settled before a consumer trusts `canBeUndef: false` at runtime,
-such as to pick a join that cannot handle unbound values:
+The rules follow the SPARQL specification, and query operation actors trust `canBeUndef: false` at runtime,
+such as to pick a join that cannot handle unbound values. This assumes:
 
-* **SERVICE executors**: an operation delegated to a custom SERVICE executor is analyzed like any other,
-  while `QuerySourceServiceExecutor` marks every variable possibly unbound on purpose, as an executor can return any bindings.
-* **RDF variant**: the term types of pattern positions assume the source data follows the configured `rdfVariant`,
-  plain RDF where none is set, which decides whether TRIPLE and triple terms certainly evaluate,
-  while a store can hold other data, such as triple terms in subject position.
-* **Union default graph**: the rules bind a graph variable to graph names only, as SPARQL defines,
-  while in union default graph mode Comunica also binds it to the default graph term,
-  which result formats cannot represent.
+* **RDF variant**: sources hold data of the configured `rdfVariant`, plain RDF where none is set,
+  as the term types of pattern positions decide whether TRIPLE and triple terms certainly evaluate.
+  A store with other data, such as triple terms in subject position, needs the matching `rdfVariant`.
+* **Union default graph**: in union default graph mode, Comunica also binds a graph variable to the default graph term,
+  outside the graph names the rules bind it to, so TRIPLE over such a variable can fail where the rules find it certain.
   TODO: drop this once [comunica/comunica#2130](https://github.com/comunica/comunica/issues/2130)
   stops union default graph mode from binding a graph variable to the default graph.
 

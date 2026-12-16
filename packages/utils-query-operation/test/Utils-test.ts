@@ -12,6 +12,7 @@ import {
   getOperationEquivalentQueryString,
   getOperationSource,
   isDelegatedToSilentSource,
+  isDelegatedToUnconstrainedSource,
   getOriginalSparqlQueryString,
   getSafeBindings,
   getSafeBoolean,
@@ -109,6 +110,25 @@ describe('utils', () => {
     it('should be true for an operation delegated to the target of a SERVICE SILENT clause', () => {
       expect(isDelegatedToSilentSource(delegated(new ActionContext({ [KeysQueryOperation.silent.name]: true }))))
         .toBe(true);
+    });
+  });
+
+  describe('#isDelegatedToUnconstrainedSource', () => {
+    it('should be false for an operation not delegated to a source', () => {
+      expect(isDelegatedToUnconstrainedSource(AF.createNop())).toBe(false);
+    });
+
+    it('should be false for an operation delegated to a regular source', () => {
+      const op = assignOperationSource(AF.createNop(), <any> { source: 'abc', context: new ActionContext() });
+      expect(isDelegatedToUnconstrainedSource(op)).toBe(false);
+    });
+
+    it('should be true for an operation delegated to a source yielding any bindings', () => {
+      const op = assignOperationSource(AF.createNop(), <any> {
+        source: 'abc',
+        context: new ActionContext({ [KeysQueryOperation.unconstrainedBindings.name]: true }),
+      });
+      expect(isDelegatedToUnconstrainedSource(op)).toBe(true);
     });
   });
 

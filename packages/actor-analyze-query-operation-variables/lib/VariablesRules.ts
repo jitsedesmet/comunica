@@ -1,19 +1,19 @@
-import { silencedVariables } from '@comunica/bus-analyze-query-operation';
+import {
+  ANY_TERM_TYPES,
+  narrowVariable,
+  PROPERTY_VARIABLES,
+  silencedVariables,
+  withTermTypes,
+} from '@comunica/bus-analyze-query-operation';
+import { KeysInitQuery } from '@comunica/context-entries';
 import type { IActionContext, MetadataVariable } from '@comunica/types';
 import type { Algebra } from '@comunica/utils-algebra';
 import { algebraUtils } from '@comunica/utils-algebra';
+import { getServiceExecutorLookup } from '@comunica/utils-query-operation';
 import { forEachTermsNested } from 'rdf-terms';
 import { expressionCertainlyEvaluates, expressionScope, termTypesOfExpression } from './ExpressionAnalysis';
 import { termTypesOfPatternPosition } from './PositionTermTypes';
-import { ANY_TERM_TYPES } from './TermTypes';
-import {
-  joinedVariables,
-  narrowVariable,
-  overrideVariable,
-  projectVariables,
-  unitedVariables,
-  withTermTypes,
-} from './VariableCombinations';
+import { joinedVariables, overrideVariable, projectVariables, unitedVariables } from './VariableCombinations';
 
 /**
  * What a rule can use to compute the variables of an operation.
@@ -226,6 +226,9 @@ Promise<MetadataVariable[]> {
  */
 export async function variablesOfService(operation: Algebra.Service, args: IVariablesRuleArgs):
 Promise<MetadataVariable[]> {
+  if (mayUseServiceExecutor(operation, args.context)) {
+    return PROPERTY_VARIABLES.unknown(operation);
+  }
   let variables = await args.variablesOf(operation.input);
   if (operation.name.termType === 'Variable') {
     const serviceNameVariable = variables.find(variable => variable.variable.equals(operation.name)) ??
@@ -233,4 +236,18 @@ Promise<MetadataVariable[]> {
     variables = overrideVariable(variables, narrowVariable(serviceNameVariable, [ 'NamedNode' ]));
   }
   return operation.silent ? silencedVariables(variables) : variables;
+}
+
+/**
+ * Whether a SERVICE clause can be evaluated through a custom SERVICE executor, which can yield any bindings.
+ * Its target may be bound to the IRI of an executor at runtime, or a creator may make an executor for any IRI.
+ * @param operation The service.
+ * @param context The action context, in which executors are registered.
+ * @return Whether an executor may evaluate it.
+ */
+function mayUseServiceExecutor(operation: Algebra.Service, context: IActionContext): boolean {
+  // A creator is not called here, as it may create its executor
+  const lookupServiceExecutor = getServiceExecutorLookup(context);
+  return lookupServiceExecutor !== undefined && (context.has(KeysInitQuery.serviceExecutorCreator) ||
+    operation.name.termType === 'Variable' || lookupServiceExecutor(operation.name.value) !== undefined);
 }

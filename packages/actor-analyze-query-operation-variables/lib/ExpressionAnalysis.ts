@@ -1,10 +1,14 @@
+import {
+  ANY_TERM_TYPES,
+  indexVariables,
+  termTypesOfVariable,
+  uniteTermTypes,
+} from '@comunica/bus-analyze-query-operation';
 import { KeysInitQuery } from '@comunica/context-entries';
 import type { BoundTermType, IActionContext, MetadataVariable, RdfVariant } from '@comunica/types';
 import { Algebra, isKnownSubType } from '@comunica/utils-algebra';
 import type * as RDF from '@rdfjs/types';
 import { termTypesOfPosition, TRIPLE_POSITIONS } from './PositionTermTypes';
-import { ANY_TERM_TYPES, termTypesOfVariable, uniteTermTypes } from './TermTypes';
-import { indexVariables } from './VariableCombinations';
 
 const XSD = 'http://www.w3.org/2001/XMLSchema#';
 
@@ -192,6 +196,10 @@ export function expressionCertainlyEvaluates(expression: Algebra.Expression, sco
     return false;
   }
   const { operator, args } = expression;
+  // COALESCE evaluates if any of its arguments does.
+  if (operator === 'coalesce') {
+    return args.some(arg => expressionCertainlyEvaluates(arg, scope));
+  }
   // TRIPLE evaluates if each argument evaluates to a term its position admits.
   if (operator === 'triple' && args.length === TRIPLE_POSITIONS.length) {
     return componentsCertainlyEvaluate(

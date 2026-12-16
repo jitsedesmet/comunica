@@ -118,6 +118,7 @@ TS
 
   /**
    * Returns an array containing all the variable names that occur in all bindings streams.
+   * A variable of no term types is never bound, so it constrains no join and is left out.
    * @param {MetadataBindings[]} metadatas An array of optional metadata objects for the entries.
    * @returns {RDF.Variable[]} An array of variables.
    */
@@ -125,6 +126,9 @@ TS
     const variablesIndexed: Record<string, { variable: RDF.Variable; canBeUndef: boolean; occurrences: number }> = {};
     for (const metadata of metadatas) {
       for (const variable of metadata.variables) {
+        if (!ActorRdfJoin.mayBeBound(variable)) {
+          continue;
+        }
         if (!variablesIndexed[variable.variable.value]) {
           variablesIndexed[variable.variable.value] = {
             variable: variable.variable,
@@ -143,13 +147,24 @@ TS
   }
 
   /**
-   * Check if a variable occurs in more than one of the given metadata objects.
+   * Check if an entry may bind a variable, which it never does if the variable has no term types.
+   * @param variable A variable of an entry.
+   * @return If the variable may be bound, and so can constrain a join.
+   */
+  public static mayBeBound(variable: MetadataVariable): boolean {
+    return variable.termTypes?.length !== 0;
+  }
+
+  /**
+   * Check if a variable that may be bound occurs in more than one of the given metadata objects.
    * @param metadatas An array of optional metadata objects for the entries.
    */
   public static hasSharedVariable(metadatas: MetadataBindings[]): boolean {
     const variables = new Set<string>();
     for (const metadata of metadatas) {
-      const entryVariables = new Set(metadata.variables.map(({ variable }) => variable.value));
+      const entryVariables = new Set(metadata.variables
+        .filter(ActorRdfJoin.mayBeBound)
+        .map(({ variable }) => variable.value));
       for (const variable of entryVariables) {
         if (variables.has(variable)) {
           return true;
@@ -172,12 +187,16 @@ TS
     metadatas: MetadataBindings[],
     optional = false,
   ): MetadataVariable[] {
+    // A variable certainly bound by any entry of an inner join is certainly bound in the result,
+    // while that of an optional join takes it from the left entry, or can be undefined if only the right one has it.
     const variablesIndexed: Record<string, boolean> = {};
     let first = true;
     for (const metadata of metadatas) {
       for (const variable of metadata.variables) {
-        variablesIndexed[variable.variable.value] = variablesIndexed[variable.variable.value] || variable.canBeUndef ||
-          (!first && optional && !(variable.variable.value in variablesIndexed));
+        const name = variable.variable.value;
+        variablesIndexed[name] = name in variablesIndexed ?
+          variablesIndexed[name] && (optional || variable.canBeUndef) :
+          variable.canBeUndef || (!first && optional);
       }
       first = false;
     }
@@ -320,7 +339,7 @@ TS
     // Collect, per variable, the cardinalities of the entries binding it and their distinct value counts
     const valuesByVariable: Record<string, { cardinalities: number[]; distinctValues: (number | undefined)[] }> = {};
     for (const metadata of metadatas) {
-      for (const { variable, distinctValues } of metadata.variables) {
+      for (const { variable, distinctValues } of metadata.variables.filter(ActorRdfJoin.mayBeBound)) {
         const values = valuesByVariable[variable.value] ??= { cardinalities: [], distinctValues: []};
         values.cardinalities.push(map(metadata.cardinality.value));
         values.distinctValues.push(distinctValues === undefined ? undefined : map(distinctValues));

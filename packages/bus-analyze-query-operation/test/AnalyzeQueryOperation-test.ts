@@ -6,7 +6,7 @@ import { AlgebraFactory } from '@comunica/utils-algebra';
 import { assignOperationSource } from '@comunica/utils-query-operation';
 import { DataFactory } from 'rdf-data-factory';
 import type { IQueryOperationProperty } from '../lib';
-import { analyzeQueryOperation, KEY_CONTEXT_ANALYSIS_CACHE, withAnalysisCache } from '../lib';
+import { analyzeQueryOperation } from '../lib';
 
 const DF = new DataFactory();
 const AF = new AlgebraFactory(DF);
@@ -49,52 +49,18 @@ describe('AnalyzeQueryOperation', () => {
         .toBe('unknown pattern');
     });
 
-    it('should compute the value again without a cache', async() => {
-      await analyzeQueryOperation(mediator, property, operation, context);
-      await analyzeQueryOperation(mediator, property, operation, context);
-      expect(mediator.mediate).toHaveBeenCalledTimes(2);
-    });
-
     it('should compute the value of an operation delegated to a source in the context of that source', async() => {
       const delegatedOperation = delegated(new ActionContext({ [KeysQueryOperation.unionDefaultGraph.name]: true }));
       await analyzeQueryOperation(mediator, property, delegatedOperation, context);
       expect(mediator.mediate.mock.calls[0][0].context.get(KeysQueryOperation.unionDefaultGraph)).toBe(true);
     });
 
-    it('should analyze an operation delegated to a source with a context in a cache of its own', async() => {
-      const cached = withAnalysisCache(context);
-      const delegatedOperation = delegated(new ActionContext({ [KeysQueryOperation.unionDefaultGraph.name]: true }));
-      await analyzeQueryOperation(mediator, property, delegatedOperation, cached);
-      const sourceCache = mediator.mediate.mock.calls[0][0].context.get(KEY_CONTEXT_ANALYSIS_CACHE);
-      expect(sourceCache).toBeInstanceOf(Map);
-      expect(sourceCache).not.toBe(cached.get(KEY_CONTEXT_ANALYSIS_CACHE));
-    });
-
-    it('should analyze an operation delegated to a source without a context in the cache of the query', async() => {
-      const cached = withAnalysisCache(context);
-      const delegatedOperation = delegated(new ActionContext());
-      await analyzeQueryOperation(mediator, property, delegatedOperation, cached);
-      expect(mediator.mediate.mock.calls[0][0].context).toBe(cached);
-    });
-
-    it('should compute the value of each operation and property once with a cache', async() => {
-      const cached = withAnalysisCache(context);
-      const otherProperty = { ...property, name: 'other' };
-      await expect(analyzeQueryOperation(mediator, property, operation, cached)).resolves.toBe('computed');
-      await expect(analyzeQueryOperation(mediator, property, operation, cached)).resolves.toBe('computed');
-      await expect(analyzeQueryOperation(mediator, otherProperty, operation, cached)).resolves.toBe('computed');
-      expect(mediator.mediate).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe('withAnalysisCache', () => {
-    it('should add a cache to a context without one', () => {
-      expect(withAnalysisCache(context).get(KEY_CONTEXT_ANALYSIS_CACHE)).toBeInstanceOf(Map);
-    });
-
-    it('should keep the cache of a context with one', () => {
-      const cachingContext = withAnalysisCache(context);
-      expect(withAnalysisCache(cachingContext)).toBe(cachingContext);
+    it('should compute the value of an operation delegated to a source without a context as is', async() => {
+      const delegatedOperation = assignOperationSource(operation, <IQuerySourceWrapper> <unknown> {
+        source: { referenceValue: 'ex:source' },
+      });
+      await analyzeQueryOperation(mediator, property, delegatedOperation, context);
+      expect(mediator.mediate.mock.calls[0][0].context).toBe(context);
     });
   });
 });
