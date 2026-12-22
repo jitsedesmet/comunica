@@ -28,12 +28,6 @@ describe('PathVariableObjectIterator', () => {
         return { type: 'bindings', bindingsStream };
       }),
     };
-  });
-
-  it('destroys the iterator when an error occurs during mediation', async() => {
-    mediatorQueryOperation.mediate = () => Promise
-      .reject(new Error('mediatorQueryOperation rejection in PathVariableObjectIterator'));
-
     iterator = new PathVariableObjectIterator(
       AF,
       DF.namedNode('ex:s'),
@@ -43,6 +37,12 @@ describe('PathVariableObjectIterator', () => {
       mediatorQueryOperation,
       true,
     );
+  });
+
+  it('destroys the iterator when an error occurs during mediation', async() => {
+    mediatorQueryOperation.mediate = () => Promise
+      .reject(new Error('mediatorQueryOperation rejection in PathVariableObjectIterator'));
+
     iterator.on('data', () => {
       // Do nothing
     });
@@ -66,15 +66,6 @@ describe('PathVariableObjectIterator', () => {
       return { type: 'bindings', bindingsStream };
     });
 
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
     iterator.on('data', () => {
       // Do nothing
     });
@@ -86,16 +77,6 @@ describe('PathVariableObjectIterator', () => {
   });
 
   it('destroys runningOperations when closed', async() => {
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
-
     iterator.read();
     await new Promise(setImmediate);
     iterator.read();
@@ -118,16 +99,6 @@ describe('PathVariableObjectIterator', () => {
       return { type: 'bindings', bindingsStream };
     });
 
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
-
     await expect(arrayifyStream(iterator)).resolves.toEqual([
       DF.namedNode('ex:s'),
       DF.namedNode('ex:a'),
@@ -145,16 +116,6 @@ describe('PathVariableObjectIterator', () => {
       return { type: 'bindings', bindingsStream, metadata: 'META' };
     });
 
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
-
     const metadata = await new Promise((resolve, reject) => {
       iterator.getProperty('metadata', resolve);
       iterator.on('error', reject);
@@ -166,16 +127,6 @@ describe('PathVariableObjectIterator', () => {
   it('kickstarts the iterator when requesting metadata that errors', async() => {
     mediatorQueryOperation.mediate = () => Promise
       .reject(new Error('mediatorQueryOperation rejection in PathVariableObjectIterator'));
-
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
 
     await expect(new Promise((resolve, reject) => {
       iterator.getProperty('metadata', resolve);
@@ -190,29 +141,10 @@ describe('PathVariableObjectIterator', () => {
       return { type: 'bindings', bindingsStream };
     });
 
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
     await expect(iterator.toArray()).resolves.toEqual([ DF.namedNode('ex:s') ]);
   });
 
   it('ends when a running operation ends while reading', async() => {
-    iterator = new PathVariableObjectIterator(
-      AF,
-      DF.namedNode('ex:s'),
-      AF.createLink(DF.namedNode('ex:p')),
-      DF.namedNode('ex:g'),
-      new ActionContext(),
-      mediatorQueryOperation,
-      true,
-    );
-
     // End the running operation after _read has checked it, but before _read completes
     const read = (<any> iterator)._read.bind(iterator);
     (<any> iterator)._read = (count: number, done: () => void) => read(count, () => {
@@ -226,6 +158,40 @@ describe('PathVariableObjectIterator', () => {
     await new Promise(setImmediate);
     expect(iterator.read()).toEqual(DF.namedNode('ex:s'));
     await new Promise(setImmediate);
+    await new Promise(setImmediate);
+
+    expect(iterator.done).toBe(true);
+  });
+
+  it('ends when an operation started for metadata ends without a consumer that reacts to readable events', async() => {
+    await new Promise(resolve => iterator.getProperty('metadata', resolve));
+    expect(iterator.read()).toEqual(DF.namedNode('ex:s'));
+    await new Promise(setImmediate);
+
+    createdBindingsStreams[0].close();
+    await new Promise(setImmediate);
+
+    expect(iterator.done).toBe(true);
+  });
+
+  it('does not read operations when only metadata is requested', async() => {
+    await new Promise(resolve => iterator.getProperty('metadata', resolve));
+    const read = jest.spyOn(createdBindingsStreams[0], 'read');
+    await new Promise(setImmediate);
+
+    expect(mediatorQueryOperation.mediate).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('ends when its last item is read while a running operation changes state after closing', async() => {
+    iterator.read();
+    await new Promise(setImmediate);
+    (<any> createdBindingsStreams[0])._push(BF.fromRecord({ b: DF.namedNode('ex:a') }));
+    await new Promise(setImmediate);
+
+    iterator.close();
+    (<any> iterator).runningOperations[0].emit('readable');
+    expect(iterator.read()).toEqual(DF.namedNode('ex:a'));
     await new Promise(setImmediate);
 
     expect(iterator.done).toBe(true);

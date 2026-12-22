@@ -16,8 +16,7 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
   private readonly runningOperations: AsyncIterator<RDF.Term>[] = [];
   private readonly pendingOperations: { variable: RDF.Variable; operation: Algebra.Path }[] = [];
   private started = false;
-  // Set when a running operation changes state during a pending _read, as _fillBufferAsync is a no-op then
-  private missedStateChange = false;
+  private refillAfterRead = false;
 
   public constructor(
     private readonly algebraFactory: AlgebraFactory,
@@ -38,7 +37,7 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
   public override getProperty<P>(propertyName: string, callback?: (value: P) => void): P | undefined {
     // Kickstart iterator when metadata is requested
     if (!this.started && propertyName === 'metadata') {
-      this.startNextOperation(false)
+      this.startNextOperation()
         .catch(error => this.emit('error', error));
     }
     return super.getProperty(propertyName, callback);
@@ -78,7 +77,23 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
     return true;
   }
 
-  protected async startNextOperation(fillBuffer: boolean): Promise<void> {
+  /**
+   * Refills the buffer, or postpones this until the pending read is done.
+   */
+  protected override _fillBufferAsync(): void {
+    if (this._reading) {
+      this.refillAfterRead = true;
+    } else if (!this.closed) {
+      // Refilling locks reading, and a closed iterator never ends if its last item is read during that lock
+      super._fillBufferAsync();
+    }
+  }
+
+  /**
+   * Starts evaluating the last pending operation.
+   * @return A promise that resolves once the operation is running.
+   */
+  protected async startNextOperation(): Promise<void> {
     this.started = true;
 
     const pendingOperation = this.pendingOperations.pop()!;
@@ -91,20 +106,10 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
 
     this.runningOperations.push(runningOperation);
     runningOperation.on('error', error => this.destroy(error));
-    runningOperation.on('readable', () => {
-      this.markStateChangeIfReading();
-      if (fillBuffer) {
-        this._fillBufferAsync();
-      }
-      this.readable = true;
-    });
+    runningOperation.on('readable', () => this.onOperationStateChange());
     runningOperation.on('end', () => {
       this.runningOperations.splice(this.runningOperations.indexOf(runningOperation), 1);
-      this.markStateChangeIfReading();
-      if (fillBuffer) {
-        this._fillBufferAsync();
-      }
-      this.readable = true;
+      this.onOperationStateChange();
     });
 
     if (!this.getProperty('metadata')) {
@@ -112,7 +117,19 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
     }
   }
 
+  /**
+   * Handles a running operation that became readable or ended.
+   */
+  protected onOperationStateChange(): void {
+    // Remain lazy if only the metadata was requested so far
+    if (this._sourceStarted) {
+      this._fillBufferAsync();
+    }
+    this.readable = true;
+  }
+
   protected override _read(count: number, done: () => void): void {
+    this.refillAfterRead = false;
     // eslint-disable-next-line ts/no-this-alias
     const self = this;
     (async function() {
@@ -121,7 +138,7 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
         if (self.pendingOperations.length === 0) {
           break;
         }
-        await self.startNextOperation(true);
+        await self.startNextOperation();
       }
 
       // Try to read `count` items (based on UnionIterator)
@@ -149,17 +166,10 @@ export class PathVariableObjectIterator extends BufferedIterator<RDF.Term> {
     })().then(() => {
       done();
       // Re-read if a running operation became readable or ended after we checked it
-      if (self.missedStateChange) {
-        self.missedStateChange = false;
+      if (self.refillAfterRead) {
         self._fillBufferAsync();
       }
     }, error => this.destroy(error));
-  }
-
-  protected markStateChangeIfReading(): void {
-    if (this._reading) {
-      this.missedStateChange = true;
-    }
   }
 
   protected closeIfNeeded(): void {

@@ -2630,6 +2630,22 @@ SELECT ?b WHERE { ${branches.join(' UNION ')} }`, {
           initialBindings: BF.bindings([[ DF.variable('b'), DF.namedNode('http://ex/b') ]]),
         }).then(result => result.toArray())).resolves.toHaveLength(2_500);
       });
+
+      it('should settle for concurrent nested one-or-more paths', async() => {
+        const store = RdfStore.createDefault();
+        store.addQuad(DF.quad(DF.namedNode('ex:s'), DF.namedNode('ex:p'), DF.literal('o')));
+        store.addQuad(DF.quad(DF.namedNode('ex:x'), DF.namedNode('ex:q'), DF.namedNode('ex:y')));
+        const countResults = async() => (await (await engine.queryBindings(
+          'SELECT * WHERE { <ex:s> ((<ex:p>)+)+ ?o . ?x <ex:q> ?y }',
+          { sources: [ store ]},
+        )).toArray()).length;
+
+        // The hang depended on the interleaving of concurrent queries, which differs per number of queries
+        for (let concurrency = 1; concurrency <= 40; concurrency++) {
+          await expect(Promise.all(Array.from({ length: concurrency }, countResults)))
+            .resolves.toEqual(Array.from({ length: concurrency }, () => 1));
+        }
+      });
     });
 
     describe('commutative count', () => {
