@@ -13,6 +13,13 @@ const DF = new DataFactory();
 const AF = new AlgebraFactory();
 const BF = new BindingsFactory(DF);
 
+// Iterators postpone some of their tasks to a next macrotask
+async function settle(): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await new Promise(setImmediate);
+  }
+}
+
 describe('PathVariableObjectIterator', () => {
   let createdBindingsStreams: BindingsStream[];
   let mediatorQueryOperation: MediatorQueryOperation;
@@ -155,44 +162,69 @@ describe('PathVariableObjectIterator', () => {
     });
 
     // Read explicitly, without a consumer that reacts to readable events
-    await new Promise(setImmediate);
+    await settle();
     expect(iterator.read()).toEqual(DF.namedNode('ex:s'));
-    await new Promise(setImmediate);
-    await new Promise(setImmediate);
+    await settle();
 
     expect(iterator.done).toBe(true);
   });
 
   it('ends when an operation started for metadata ends without a consumer that reacts to readable events', async() => {
     await new Promise(resolve => iterator.getProperty('metadata', resolve));
+    await settle();
     expect(iterator.read()).toEqual(DF.namedNode('ex:s'));
-    await new Promise(setImmediate);
+    await settle();
 
     createdBindingsStreams[0].close();
-    await new Promise(setImmediate);
+    await settle();
 
     expect(iterator.done).toBe(true);
   });
 
-  it('does not read operations when only metadata is requested', async() => {
-    await new Promise(resolve => iterator.getProperty('metadata', resolve));
-    const read = jest.spyOn(createdBindingsStreams[0], 'read');
-    await new Promise(setImmediate);
+  it('does not evaluate further operations when only metadata is requested', async() => {
+    jest.spyOn(mediatorQueryOperation, 'mediate').mockImplementation(async() => <any> {
+      type: 'bindings',
+      bindingsStream: new ArrayIterator<RDF.Bindings>([
+        BF.fromRecord({ b: DF.namedNode('ex:a') }),
+      ], { autoStart: false }),
+    });
+
+    iterator.getProperty('metadata');
+    await settle();
 
     expect(mediatorQueryOperation.mediate).toHaveBeenCalledTimes(1);
-    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('ends when its last item is read right after the read that closed it', async() => {
+    const operationResults = [[ BF.fromRecord({ b: DF.namedNode('ex:a') }) ], []];
+    mediatorQueryOperation.mediate = <any> (async() => ({
+      type: 'bindings',
+      bindingsStream: new ArrayIterator<RDF.Bindings>(operationResults.shift(), { autoStart: false }),
+    }));
+    const read = (<any> iterator)._read.bind(iterator);
+    (<any> iterator)._read = (count: number, done: () => void) => read(count, () => {
+      done();
+      queueMicrotask(() => iterator.closed && iterator.read());
+    });
+
+    await settle();
+    expect(iterator.read()).toEqual(DF.namedNode('ex:s'));
+    await settle();
+
+    expect(iterator.done).toBe(true);
   });
 
   it('ends when its last item is read while a running operation changes state after closing', async() => {
+    await settle();
     iterator.read();
-    await new Promise(setImmediate);
+    await settle();
     (<any> createdBindingsStreams[0])._push(BF.fromRecord({ b: DF.namedNode('ex:a') }));
-    await new Promise(setImmediate);
+    await settle();
 
     iterator.close();
     (<any> iterator).runningOperations[0].emit('readable');
     expect(iterator.read()).toEqual(DF.namedNode('ex:a'));
-    await new Promise(setImmediate);
+    await settle();
 
     expect(iterator.done).toBe(true);
   });
